@@ -58,7 +58,7 @@ grow = Box [Grow] Nil.
 title =
   Box [Row, Gap 8, Mid]
       [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] "NEW STORY"],
-       Lbl [Fs 11, Fg dim] "arrows or WASD move  ·  space jumps  ·  J slash  ·  K burst  ·  P shot  ·  Q quit"].
+       Lbl [Fs 11, Fg dim] "arrows or WASD move / space jumps / J slash / K burst / P shot / Q quit"].
 
 hud m =
   Box [Row, Center] [panelFor m].

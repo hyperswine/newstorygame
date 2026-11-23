@@ -95,7 +95,7 @@ collide m = landAll Lv.plats m.
 
 landAll ps acc = case ps of
     Nil -> acc
-  | Lv.Plat x top w d cr cg cb :: more ->
+  | Lv.Plat x top w d h cr cg cb :: more ->
       near = acc.px > x - w / 2 - rad and acc.px < x + w / 2 + rad;
       on = acc.py - rad <= top + 150 and acc.py - rad >= top - 200 and acc.vy <= 0;
       acc2 = if near and on

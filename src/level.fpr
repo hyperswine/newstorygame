@@ -1,23 +1,30 @@
 # level.fpr -- the level as data: what you stand on, climb, and walk past.
 #
 # The prototype's arrays, in milli.  A platform is (x centre, top y, width,
-# depth, colour); its body hangs `skirt` below the top surface.  A ramp is
-# the slope mesh scaled to (width, rise, depth): the tilt is geometry, not a
+# depth, body height, colour): its body is `height` thick with its top surface
+# at `top`, which is exactly what createPlatform made -- a mound is a box
+# standing on the ground (top 1600, height 1200), not a floating slab.  A ramp
+# is the slope mesh scaled to (width, rise, depth): the tilt is geometry, not a
 # rotation (see models/ramp/ramp.fpr).
 
 unsafe module.
 
-# how deep every platform's body is below its top surface
-skirt = 350.
+# the top surface of the level's ground platform: what a mound stands on
+groundTop = 400.
 
-Plat = Type (Plat x top w d cr cg cb).
-plats = [Plat 0 400 60000 6000 250 435 300,
-         Plat (0 - 14000) 1600 8000 3200 300 500 355,
-         Plat (0 - 6000) 2100 5000 2800 360 545 425,
-         Plat 4000 2200 9000 3500 425 570 425,
-         Plat 12000 2900 6000 2600 480 425 300,
-         Plat 19000 3200 5000 2400 370 300 200,
-         Plat (0 - 22000) 2900 4500 2500 300 360 230].
+Plat = Type (Plat x top w d h cr cg cb).
+# The ground is the prototype's 60 x 6 slab, drawn deep and thick: six units
+# deep leaves a strip of nothing under its near edge on screen (a camera two
+# units above a thin slab sees past it), and the thickness fills the band below
+# the front edge.  Only the top surface is ever collided with, so the body's
+# size is purely how the ground reads.
+plats = [Plat 0 400 60000 24000 6000 250 435 300,
+         Plat (0 - 14000) 1600 8000 3200 1200 300 500 355,
+         Plat (0 - 6000) 2100 5000 2800 900 360 545 425,
+         Plat 4000 2200 9000 3500 1600 425 570 425,
+         Plat 12000 2900 6000 2600 1100 480 425 300,
+         Plat 19000 3200 5000 2400 800 370 300 200,
+         Plat (0 - 22000) 2900 4500 2500 1400 300 360 230].
 
 Ramp = Type (Ramp x top w rise d cr cg cb).
 ramps = [Ramp (0 - 10000) 900 4000 800 2500 300 500 355,

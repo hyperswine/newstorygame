@@ -26,14 +26,14 @@ Gfx = Type (Scene statics dynamics lights camera
 # (sun position, sun colour), then (sky = clear and fog colour, ambient)
 lights = [((8000, 15000, 10000), (900, 840, 720)), ((420, 620, 780), (330, 360, 430))].
 
-# The prototype's camera was 20 units out with a 55 degree lens.  The walker
-# fogs between 30 and 78 units from the eye, so the camera sits 30 out with the
-# lens narrowed to keep the same apparent size: fog then starts on the play
-# plane and settles the props behind it into the sky.
-camY = 3200.
-camZ = 30000.
-lookY = 1800.
-fov = 670.
+# The prototype's camera: 3.2 up, 20 out, looking slightly down, a 55 degree
+# lens.  24 units out with fov 0.80 rad frames the same slice of the level,
+# and puts the walker's fog band (30 to 78 units from the eye) just behind the
+# play plane, so the clouds and the far trees settle into the sky.
+camY = 2900.
+camZ = 22000.
+lookY = 1400.
+fov = 740.
 
 cameraOf m = ((m.cam, camY, camZ), (m.cam, lookY, 0), fov).
 
@@ -64,13 +64,18 @@ ent es mesh pos yaw scale col = Ent mesh pos yaw scale col :: es.
 # ---- the ground ----------------------------------------------------------------
 platEnts ps es = case ps of
     Nil -> es
-  | Lv.Plat x top w d cr cg cb :: more ->
-      platEnts more (ent es "cube" (x, top - Lv.skirt / 2, 0) 0 (w, Lv.skirt, d) (opaque cr cg cb)).
+  | Lv.Plat x top w d h cr cg cb :: more ->
+      # the prototype's boxes have their base wherever it was given, which reads
+      # as a floating slab once there is no shadow under it; a ledge here drops
+      # to the ground instead, so the mounds read as mounds (tops are unchanged,
+      # and collision only ever uses the top)
+      floor = if top - h > Lv.groundTop then Lv.groundTop else top - h;
+      platEnts more (ent es "cube" (x, (top + floor) / 2, 0 - d / 2) 0 (w, top - floor, d) (opaque cr cg cb)).
 
 rampEnts rs es = case rs of
     Nil -> es
   | Lv.Ramp x top w rise d cr cg cb :: more ->
-      rampEnts more (ent es "ramp" (x - w / 2, top - rise, 0) 0 (w, rise, d) (opaque cr cg cb)).
+      rampEnts more (ent es "ramp" (x - w / 2, top - rise, 0 - d / 2) 0 (w, rise, d) (opaque cr cg cb)).
 
 # two rails and a rung every 300 milli, as the prototype hung them
 ladderEnts ls es = case ls of
@@ -162,9 +167,9 @@ leafEnts m i es =
     x = wrapX (0 - 26000 + (i * 7919 + m.ms * (600 + i % 5 * 90) / 1000) % 52000);
     y = 5000 - (m.ms * (400 + i % 7 * 40) / 1000 + ph) % 7000;
     warm = i % 2;
-    cr = if warm == 0 then 900 else 945;
-    cg = if warm == 0 then 495 else 765;
-    cb = if warm == 0 then 135 else 250;
+    cr = if warm == 0 then 1000 else 1000;
+    cg = if warm == 0 then 720 else 900;
+    cb = if warm == 0 then 260 else 470;
     leafEnts m (i + 1)
       (ent es "quad" (x, y, 0 - 2000) (i * 523 + m.ms / 3) (120, 80, 120) (c4 cr cg cb 800)).
 
@@ -172,18 +177,22 @@ leafEnts m i es =
 # The chibi: body, head, hair, two arms.  The prototype rolled the head and
 # arms about z; the walker has only yaw, so the head sways side to side and the
 # arms rise and fall instead.
+# The play plane: level geometry occupies z <= 0, everything that moves in
+# front of it, so a body is never swallowed by the box it stands on.
+actorZ = 300.
+
 playerEnts m es =
   s = m.scale;
   wob = Pr.sinM (m.ms * 3) * 60 / 1000;
   nod = Pr.sinM (m.ms * 2 + 900) * 20 / 1000;
-  body = ent es "sphere" (m.px, m.py + 280, 0) 0
+  body = ent es "sphere" (m.px, m.py + 280, actorZ) 0
            (160 * s / 1000, 280 * s / 1000, 160 * s / 1000) (opaque 290 565 885);
-  head = ent body "sphere" (m.px + nod, m.py + 620, 0) 0
+  head = ent body "sphere" (m.px + nod, m.py + 620, actorZ) 0
            (240 * s / 1000, 240 * s / 1000, 240 * s / 1000) (opaque 1000 860 675);
-  hair = ent head "sphere" (m.px + nod, m.py + 700, 0) 0
+  hair = ent head "sphere" (m.px + nod, m.py + 700, actorZ) 0
            (220 * s / 1000, 110 * s / 1000, 220 * s / 1000) (opaque 170 245 315);
-  armL = ent hair "cube" (m.px - 220, m.py + 380 + wob, 0) 0 (60, 200, 60) (opaque 1000 860 675);
-  ent armL "cube" (m.px + 220, m.py + 380 - wob, 0) 0 (60, 200, 60) (opaque 1000 860 675).
+  armL = ent hair "cube" (m.px - 220, m.py + 380 + wob, actorZ) 0 (60, 200, 60) (opaque 1000 860 675);
+  ent armL "cube" (m.px + 220, m.py + 380 - wob, actorZ) 0 (60, 200, 60) (opaque 1000 860 675).
 
 # ---- mobs, loot, effects -------------------------------------------------------
 mobEnts m ms es = case ms of
@@ -200,12 +209,12 @@ mobEnts m ms es = case ms of
       tr = Pr.minI 1000 (mob.cr + 150);
       tg = Pr.minI 1000 (mob.cg + 150);
       tb = Pr.minI 1000 (mob.cb + 150);
-      body = ent es "sphere" (mob.mx, base + 280, 0) 0
+      body = ent es "sphere" (mob.mx, base + 280, actorZ) 0
                (280 * k / 1000, 280 * k / 1000, 280 * k / 1000) (c4 br bg bb a);
-      head = ent body "sphere" (mob.mx, base + 620, 0) 0
+      head = ent body "sphere" (mob.mx, base + 620, actorZ) 0
                (220 * k / 1000, 220 * k / 1000, 220 * k / 1000) (c4 tr tg tb a);
-      eyeL = ent head "sphere" (mob.mx - 80, base + 660, 180) 0 (40, 40, 40) (c4 135 135 135 a);
-      eyes = ent eyeL "sphere" (mob.mx + 80, base + 660, 180) 0 (40, 40, 40) (c4 135 135 135 a);
+      eyeL = ent head "sphere" (mob.mx - 80, base + 660, actorZ + 160) 0 (40, 40, 40) (c4 135 135 135 a);
+      eyes = ent eyeL "sphere" (mob.mx + 80, base + 660, actorZ + 160) 0 (40, 40, 40) (c4 135 135 135 a);
       mobEnts m more eyes.
 
 # loot is a flat coin standing on edge, turning and bobbing
@@ -213,7 +222,7 @@ lootEnts m ls es = case ls of
     Nil -> es
   | l :: more ->
       lootEnts m more
-        (ent es "coin" (l.lx, Md.bobLoot m l, 0) (m.ms / 2) (160, 160, 160) (opaque l.cr l.cg l.cb)).
+        (ent es "coin" (l.lx, Md.bobLoot m l, actorZ - 100) (m.ms / 2) (160, 160, 160) (opaque l.cr l.cg l.cb)).
 
 fxEnts m fs es = case fs of
     Nil -> es
@@ -221,12 +230,12 @@ fxEnts m fs es = case fs of
 
 fxEnt m f es = case f of
     Md.Slash x y life ->
-      ent es "arc" (x, y, 120) (if m.face > 0 then 0 else 3142)
+      ent es "arc" (x, y, actorZ + 80) (if m.face > 0 then 0 else 3142)
         (650, 650, 650) (c4 0 1000 1000 (life * 1000 / 260))
   | Md.Burst x y face life ->
-      ent es "sphere" (x, y + 350, 0) 0 (150, 150, 150)
+      ent es "sphere" (x, y + 350, actorZ) 0 (150, 150, 150)
         (c4 1000 400 1000 (Pr.minI 1000 (life * 1000 / 1500)))
   | Md.Impact x y life ->
       grow = 1000 + (300 - life) * 2200 / 300;
-      ent es "sphere" (x, y, 0) 0 (220 * grow / 1000, 220 * grow / 1000, 220 * grow / 1000)
+      ent es "sphere" (x, y, actorZ) 0 (220 * grow / 1000, 220 * grow / 1000, 220 * grow / 1000)
         (c4 1000 1000 665 (life * 1000 / 300)).
