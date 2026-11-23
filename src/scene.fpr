@@ -1,0 +1,232 @@
+# scene.fpr -- the view: the whole level as the Scene value the GLES walker draws.
+#
+# The walker (hal/unix/gfx.c) reads `Scene statics dynamics lights camera` and
+# one `Ent mesh pos yaw scale color` per thing in it.  Everything here is
+# DYNAMICS on purpose: statics are compiled to GPU buffers once per statics
+# VALUE, and a pure view hands the walker a fresh value every frame, so a
+# rebuilt statics list would rebuild those buffers every frame.  A hundred
+# instances re-uploaded per frame is nothing; a rejected statics cache is not
+# (terra2's scene makes the same choice for the same reason).
+#
+# What the walker cannot do, and what this file does about it:
+#   - rotation about z: a slope is the `ramp` mesh, a roof the `roof` mesh
+#   - per-entity emissive: a hit flashes the entity's COLOUR toward white
+#   - shadows: none to draw; props sit on the ground plane and read as planted
+
+unsafe module.
+
+Pr = use "prelude".
+Lv = use "level".
+Md = use "model".
+
+# the walker's positional contract: 4 fields, then 5
+Gfx = Type (Scene statics dynamics lights camera
+            | Ent mesh pos yaw scale color).
+
+# (sun position, sun colour), then (sky = clear and fog colour, ambient)
+lights = [((8000, 15000, 10000), (900, 840, 720)), ((420, 620, 780), (330, 360, 430))].
+
+# The prototype's camera was 20 units out with a 55 degree lens.  The walker
+# fogs between 30 and 78 units from the eye, so the camera sits 30 out with the
+# lens narrowed to keep the same apparent size: fog then starts on the play
+# plane and settles the props behind it into the sky.
+camY = 3200.
+camZ = 30000.
+lookY = 1800.
+fov = 670.
+
+cameraOf m = ((m.cam, camY, camZ), (m.cam, lookY, 0), fov).
+
+world m =
+  es0 = platEnts Lv.plats Nil;
+  es1 = rampEnts Lv.ramps es0;
+  es2 = ladderEnts Lv.ladders es1;
+  es3 = propEnts Lv.props es2;
+  es4 = houseEnts Lv.houses es3;
+  es5 = cloudEnts m Lv.clouds 0 es4;
+  es6 = leafEnts m 0 es5;
+  es7 = playerEnts m es6;
+  es8 = mobEnts m m.mobs es7;
+  es9 = lootEnts m m.loot es8;
+  es10 = fxEnts m m.fx es9;
+  Scene Nil es10 lights (cameraOf m).
+
+# ---- entity helpers ------------------------------------------------------------
+c4 : Int -> Int -> Int -> Int -> (Int, Int, Int, Int) .
+c4 cr cg cb a = (cr, cg, cb, a).
+
+opaque : Int -> Int -> Int -> (Int, Int, Int, Int) .
+opaque cr cg cb = c4 cr cg cb 1000.
+
+ent : List Gfx -> String -> (Int, Int, Int) -> Int -> (Int, Int, Int) -> (Int, Int, Int, Int) -> List Gfx .
+ent es mesh pos yaw scale col = Ent mesh pos yaw scale col :: es.
+
+# ---- the ground ----------------------------------------------------------------
+platEnts ps es = case ps of
+    Nil -> es
+  | Lv.Plat x top w d cr cg cb :: more ->
+      platEnts more (ent es "cube" (x, top - Lv.skirt / 2, 0) 0 (w, Lv.skirt, d) (opaque cr cg cb)).
+
+rampEnts rs es = case rs of
+    Nil -> es
+  | Lv.Ramp x top w rise d cr cg cb :: more ->
+      rampEnts more (ent es "ramp" (x - w / 2, top - rise, 0) 0 (w, rise, d) (opaque cr cg cb)).
+
+# two rails and a rung every 300 milli, as the prototype hung them
+ladderEnts ls es = case ls of
+    Nil -> es
+  | Lv.Ladder x bottom h :: more ->
+      es2 = ent es "cube" (x - 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 360 250 200);
+      es3 = ent es2 "cube" (x + 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 360 250 200);
+      ladderEnts more (rungs es3 x bottom h 0).
+
+rungs es x bottom h i =
+  if i >= h / 300 then es
+  else rungs (ent es "cube" (x, bottom + i * 300 + 150, 120) 0 (380, 40, 40) (opaque 360 250 200))
+             x bottom h (i + 1).
+
+# ---- the scenery ---------------------------------------------------------------
+propEnts ps es = case ps of
+    Nil -> es
+  | Lv.Prop kind x z cr cg cb :: more ->
+      propEnts more (propEnt kind x z cr cg cb es).
+
+propEnt kind x z cr cg cb es = case kind of
+    0 -> giantTree x z cr cg cb es
+  | 1 -> puffyTree x z cr cg cb es
+  | 2 -> bush x z cr cg cb es
+  | n -> rock x z cr cg cb es.
+
+# a thick short trunk under a cluster of oversized leaves
+giantTree x z cr cg cb es =
+  trunk = ent es "cube" (x, 700, z) 0 (800, 1400, 800) (opaque 430 300 255);
+  es1 = ent trunk "sphere" (x - 400, 2100, z) 0 (1400, 1400, 1400) (opaque cr cg cb);
+  es2 = ent es1 "sphere" (x + 500, 2400, z + 200) 0 (1100, 1100, 1100) (opaque (cr - 40) (cg + 30) cb);
+  es3 = ent es2 "sphere" (x, 2700, z - 300) 0 (1300, 1300, 1300) (opaque (cr + 30) cg (cb - 20));
+  es4 = ent es3 "sphere" (x - 500, 2500, z + 300) 0 (900, 900, 900) (opaque cr (cg - 40) (cb + 40));
+  ent es4 "sphere" (x + 300, 1900, z + 400) 0 (1000, 1000, 1000) (opaque cr cg cb).
+
+# a thin trunk and a puffy two-lobe canopy
+puffyTree x z cr cg cb es =
+  trunk = ent es "cube" (x, 350, z) 0 (200, 700, 200) (opaque 365 250 215);
+  canopy = ent trunk "sphere" (x, 1000, z) 0 (1400, 1100, 1300) (opaque cr cg cb);
+  ent canopy "sphere" (x, 1450, z) 0 (700, 700, 700) (opaque (cr + 40) (cg + 30) cb).
+
+bush x z cr cg cb es =
+  es1 = ent es "sphere" (x - 150, 200, z) 0 (400, 360, 400) (opaque cr cg cb);
+  es2 = ent es1 "sphere" (x + 140, 230, z + 80) 0 (380, 340, 380) (opaque (cr - 40) (cg + 20) cb);
+  ent es2 "sphere" (x, 260, z - 100) 0 (360, 320, 360) (opaque cr (cg - 30) (cb + 25)).
+
+# a boulder, a smaller one beside it, and a patch of moss on top
+rock x z cr cg cb es =
+  main = ent es "sphere" (x, 250, z) 0 (720, 620, 700) (opaque cr cg cb);
+  small = ent main "sphere" (x + 350, 110, z + 200) 0 (300, 260, 280) (opaque (cr + 30) (cg + 25) cb);
+  ent small "sphere" (x + 60, 480, z + 60) 0 (300, 120, 300) (opaque 90 200 115).
+
+# ---- the houses ----------------------------------------------------------------
+# createHouse's proportions: a squashed wide body, an oversized roof, one round
+# window, a door and a chimney.
+houseEnts hs es = case hs of
+    Nil -> es
+  | Lv.House x z :: more ->
+      wall = ent es "cube" (x, 650, z) 0 (2800, 1300, 2000) (opaque 910 765 620);
+      roof = ent wall "roof" (x - 1100, 1300, z - 1000) 0 (2200, 1400, 2000) (opaque 755 225 170);
+      win = ent roof "sphere" (x + 600, 900, z + 1010) 0 (440, 380, 200) (opaque 520 755 910);
+      door = ent win "cube" (x - 500, 350, z + 1010) 0 (400, 600, 60) (opaque 365 255 215);
+      houseEnts more (ent door "cube" (x + 900, 2100, z - 300) 0 (280, 700, 280) (opaque 475 340 290)).
+
+# ---- sky and weather ----------------------------------------------------------
+# clouds drift right and wrap at the level's edge: a function of the clock, not
+# of any stored position
+cloudEnts m cs i es = case cs of
+    Nil -> es
+  | Lv.Cloud x y z speed :: more ->
+      cx = wrapX (x + speed * m.ms / 1000);
+      es1 = puff m es cx y z (i * 700) 600;
+      es2 = puff m es1 (cx + 700) y (z + 200) (i * 1300 + 300) 500;
+      es3 = puff m es2 (cx - 600) (y + 200) (z - 150) (i * 900 + 700) 450;
+      cloudEnts m more (i + 1) (puff m es3 (cx + 200) (y + 250) (z + 300) (i * 1700 + 900) 400).
+
+puff m es x y z ph size =
+  ent es "sphere" (x, y, z) 0 (size, size * 700 / 1000, size) (c4 1000 1000 1000 650).
+
+wrapX x =
+  span = 56000;
+  ((x + 28000) % span + span) % span - 28000.
+
+# leaves: eighteen, each on its own cycle of fall and drift, from the clock
+leafEnts m i es =
+  if i >= Lv.leafCount then es
+  else
+    ph = i * 3701;
+    x = wrapX (0 - 26000 + (i * 7919 + m.ms * (600 + i % 5 * 90) / 1000) % 52000);
+    y = 5000 - (m.ms * (400 + i % 7 * 40) / 1000 + ph) % 7000;
+    warm = i % 2;
+    cr = if warm == 0 then 900 else 945;
+    cg = if warm == 0 then 495 else 765;
+    cb = if warm == 0 then 135 else 250;
+    leafEnts m (i + 1)
+      (ent es "quad" (x, y, 0 - 2000) (i * 523 + m.ms / 3) (120, 80, 120) (c4 cr cg cb 800)).
+
+# ---- the player ---------------------------------------------------------------
+# The chibi: body, head, hair, two arms.  The prototype rolled the head and
+# arms about z; the walker has only yaw, so the head sways side to side and the
+# arms rise and fall instead.
+playerEnts m es =
+  s = m.scale;
+  wob = Pr.sinM (m.ms * 3) * 60 / 1000;
+  nod = Pr.sinM (m.ms * 2 + 900) * 20 / 1000;
+  body = ent es "sphere" (m.px, m.py + 280, 0) 0
+           (160 * s / 1000, 280 * s / 1000, 160 * s / 1000) (opaque 290 565 885);
+  head = ent body "sphere" (m.px + nod, m.py + 620, 0) 0
+           (240 * s / 1000, 240 * s / 1000, 240 * s / 1000) (opaque 1000 860 675);
+  hair = ent head "sphere" (m.px + nod, m.py + 700, 0) 0
+           (220 * s / 1000, 110 * s / 1000, 220 * s / 1000) (opaque 170 245 315);
+  armL = ent hair "cube" (m.px - 220, m.py + 380 + wob, 0) 0 (60, 200, 60) (opaque 1000 860 675);
+  ent armL "cube" (m.px + 220, m.py + 380 - wob, 0) 0 (60, 200, 60) (opaque 1000 860 675).
+
+# ---- mobs, loot, effects -------------------------------------------------------
+mobEnts m ms es = case ms of
+    Nil -> es
+  | mob :: more ->
+      a = if mob.hp > 0 then 1000 else Pr.maxI 0 (mob.dead * 1000 / 1200);
+      k = if mob.hp > 0 then 1000 else 500;
+      base = if mob.hp > 0 then Md.bobMob m mob else Md.bobMob m mob - 350;
+      # a hit flashes the whole body toward warm white for 220 ms
+      fl = if mob.flash > 0 then mob.flash * 1000 / 220 else 0;
+      br = Pr.maxI mob.cr fl;
+      bg = Pr.maxI mob.cg (fl * 550 / 1000);
+      bb = Pr.maxI mob.cb (fl * 150 / 1000);
+      tr = Pr.minI 1000 (mob.cr + 150);
+      tg = Pr.minI 1000 (mob.cg + 150);
+      tb = Pr.minI 1000 (mob.cb + 150);
+      body = ent es "sphere" (mob.mx, base + 280, 0) 0
+               (280 * k / 1000, 280 * k / 1000, 280 * k / 1000) (c4 br bg bb a);
+      head = ent body "sphere" (mob.mx, base + 620, 0) 0
+               (220 * k / 1000, 220 * k / 1000, 220 * k / 1000) (c4 tr tg tb a);
+      eyeL = ent head "sphere" (mob.mx - 80, base + 660, 180) 0 (40, 40, 40) (c4 135 135 135 a);
+      eyes = ent eyeL "sphere" (mob.mx + 80, base + 660, 180) 0 (40, 40, 40) (c4 135 135 135 a);
+      mobEnts m more eyes.
+
+# loot is a flat coin standing on edge, turning and bobbing
+lootEnts m ls es = case ls of
+    Nil -> es
+  | l :: more ->
+      lootEnts m more
+        (ent es "coin" (l.lx, Md.bobLoot m l, 0) (m.ms / 2) (160, 160, 160) (opaque l.cr l.cg l.cb)).
+
+fxEnts m fs es = case fs of
+    Nil -> es
+  | f :: more -> fxEnts m more (fxEnt m f es).
+
+fxEnt m f es = case f of
+    Md.Slash x y life ->
+      ent es "arc" (x, y, 120) (if m.face > 0 then 0 else 3142)
+        (650, 650, 650) (c4 0 1000 1000 (life * 1000 / 260))
+  | Md.Burst x y face life ->
+      ent es "sphere" (x, y + 350, 0) 0 (150, 150, 150)
+        (c4 1000 400 1000 (Pr.minI 1000 (life * 1000 / 1500)))
+  | Md.Impact x y life ->
+      grow = 1000 + (300 - life) * 2200 / 300;
+      ent es "sphere" (x, y, 0) 0 (220 * grow / 1000, 220 * grow / 1000, 220 * grow / 1000)
+        (c4 1000 1000 665 (life * 1000 / 300)).

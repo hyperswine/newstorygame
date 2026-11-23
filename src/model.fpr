@@ -1,0 +1,73 @@
+# model.fpr -- what the game remembers, and the state a new game starts in.
+#
+# The prototype's globals as one value: the player, the numbers that level
+# up, the mobs in play, the loot on the floor, the effects in flight, and the
+# two pieces of bookkeeping a real-time game needs -- the held keys (`down`)
+# and the seed every random draw comes from.
+
+unsafe module.
+
+Pr = use "prelude".
+Lv = use "level".
+
+# ---- mobs, loot, effects ------------------------------------------------------
+# A mob and a loot drop are RECORDS, not declared types: a record type in this
+# language is local to its module, so the shapes live in the functions that
+# build them (terra2 keeps its model the same way).
+#
+#   mob  { mx, base, hp, kb, flash, dead, phase, cr, cg, cb }
+#   loot { lx, ly, kind, cr, cg, cb, life }
+#   model { px py vx vy face ground down slash burst sCast bCast scale
+#           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms }
+#
+# Slash and Impact sit where they happened; Burst travels.
+Fx = Type (Slash x y life | Burst x y face life | Impact x y life).
+
+# ---- the mobs ----------------------------------------------------------------
+mobHp0 = 3.
+mobColours = [(900, 300, 240), (610, 350, 715), (955, 610, 70), (205, 600, 860), (900, 495, 135)].
+
+# a mob standing on a surface, drawn in one of five colours by the seed
+newMob s x base =
+  (cr, cg, cb) = Pr.nth mobColours (s / 7 % 5) (900, 300, 240);
+  { mx = x, base = base, hp = mobHp0, kb = 0, flash = 0, dead = 0,
+    phase = s % 6283, cr = cr, cg = cg, cb = cb }.
+
+# the wobble the prototype put on every mob: a display offset, not state
+bobMob m mob = mob.base + Pr.sinM (m.ms * 3 + mob.mx) * 100 / 1000.
+bobLoot m l = l.ly + Pr.sinM (m.ms * 4 + l.lx) * 80 / 1000.
+
+# the smallest hp among the live mobs (a fresh mob always has full hp, so a
+# spawn mid-fight does not hide the one wearing down), and whether the list
+# still holds a corpse that is fading
+minLiveHp : (ms : List _ | measure ms) -> Int -> Int .
+minLiveHp ms best = case ms of
+    Nil -> best
+  | mob :: more ->
+      if mob.hp > 0 then minLiveHp more (Pr.minI best mob.hp) else minLiveHp more best.
+hasDead : (ms : List _ | measure ms) -> Bool .
+hasDead ms = case ms of
+    Nil -> False
+  | mob :: more -> if mob.hp <= 0 then True else hasDead more.
+
+# ---- a new game ---------------------------------------------------------------
+# Four mobs scattered over the level, as the prototype's first frame had.
+startX = 0 - 12000.
+# standing on the ground platform (top 400, the collision height for a 280
+# radius body), not falling from the prototype's y = 0.35 start
+startY = 634.
+
+init flags =
+  m0 = { px = startX, py = startY, vx = 0, vy = 0, face = 1, ground = True,
+         down = Nil, slash = 0, burst = 0, sCast = 0, bCast = 0, scale = 1000,
+         lvl = 1, xp = 0, xpNext = xpFirst, slime = 0, coin = 0, herb = 0, gem = 0,
+         mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0 };
+  scatter 4 m0.
+
+xpFirst = 40.
+
+scatter n m | n <= 0 = m.
+scatter n m =
+  s = Pr.rnd m.seed;
+  m2 = { m | seed = s, mobs = newMob s ((0 - 20000) + s % 40000) 400 :: m.mobs };
+  scatter (n - 1) m2.

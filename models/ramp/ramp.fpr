@@ -1,0 +1,26 @@
+# models/ramp/ramp.fpr -- the two meshes this game carries.
+#
+# The GLES walker places an entity with translate . rotY . scale: it cannot
+# tilt a box about z.  A slope or a roof is therefore GEOMETRY, not a
+# rotated primitive.  Each mesh below is a triangle soup in milli units,
+# 9 integers per triangle (three corners, x y z), the format
+# hal/unix/gfx.c's glMesh reads and terra2's models/*.fpr use.  Normals
+# come from each triangle's winding, so the order of the corners is the
+# shading.
+#
+#   ramp  a triangular prism: a 1000-wide, 1000-tall wedge, z -500..500, the
+#         high edge at x = 0.  The view scales it by (width, rise, depth).
+#   roof  a four-sided pyramid on a 1000 x 1000 base with the apex at
+#         (500, 1000, 0).  The view scales it by (width, height, depth).
+#
+# Both are used only through scale, so one copy serves every slope and roof
+# in the level.
+
+# 8 triangles
+ramp = "0 0 -500 0 1000 -500 1000 0 -500 0 0 500 1000 0 500 0 1000 500 0 0 -500 1000 0 -500 1000 0 500 0 0 -500 1000 0 500 0 0 500 1000 0 -500 0 1000 -500 0 1000 500 1000 0 -500 0 1000 500 1000 0 500 0 0 -500 0 0 500 0 1000 -500 0 1000 -500 0 0 500 0 1000 500 ".
+
+# 6 triangles
+roof = "0 0 -500 0 0 500 500 1000 0 1000 0 -500 0 0 -500 500 1000 0 1000 0 500 1000 0 -500 500 1000 0 0 0 500 1000 0 500 500 1000 0 0 0 -500 1000 0 500 0 0 500 0 0 -500 1000 0 -500 1000 0 500 ".
+
+meshes : List (String, String) .
+meshes = ("ramp", ramp) :: ("roof", roof) :: Nil.

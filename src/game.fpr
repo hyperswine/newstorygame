@@ -1,0 +1,43 @@
+# game.fpr -- the four functions a runner is given, over this game's model.
+#
+#   init   : flags -> (model, Cmd)
+#   update : msg -> model -> (model, Cmd)
+#   subs   : model -> List (Sub msg)
+#   view   : model -> Element          (newstory.fpr: it needs the 2D layer)
+#
+# Nothing here opens a window or touches a device: the runner performs what
+# update asks for, and tests/game.fpr plays frames with no platform at all.
+
+unsafe module.
+
+Game = use "std/game".
+O = use "std/option".
+Pr = use "prelude".
+Md = use "model".
+Wd = use "world".
+
+# A press, a release, and the frame clock.  Held keys are model state: `down`
+# is what the game believes the player is holding right now.
+Msg = Type (Down k | Up k | Tick).
+
+init flags = (Md.init flags, Game.none).
+
+update (Down k) m | k == Pr.kQ = (m, Game.quit).
+update (Down k) m | k == Pr.kP = (m, Game.capture).
+update (Down k) m = if Pr.contains m.down k then (m, Game.none)
+                    else ({ m | down = k :: m.down }, Game.none).
+update (Up k) m = ({ m | down = Pr.remove m.down k }, Game.none).
+update Tick m = case Wd.tick m of (m2, cues) -> (m2, Game.batch (cuesTo cues m2 Nil)).
+
+# what a frame's cues are as the commands a runner performs: the variation is
+# the clock, so a repeated cue is never the same tone twice
+cuesTo cues m acc = case cues of
+    Nil -> acc
+  | c :: more -> cuesTo more m (Game.sound c m.ms :: acc).
+
+# every key is the game's business; a release for a key the game never saw
+# pressed is removed from a set that does not contain it, which changes nothing
+decode k = O.Some (Down k).
+decodeUp k = O.Some (Up k).
+
+subs m = [Game.keys decode, Game.keysUp decodeUp, Game.tick Wd.dt Tick].

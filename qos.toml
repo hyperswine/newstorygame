@@ -1,0 +1,22 @@
+manifest = 2
+
+[app]
+id = "newstory"
+name = "New Story"
+version = "0.1.0"
+kind = "app"
+
+[build]
+entry = "src/newstory.fpr"
+target = "qos-portable"
+# A frame of this game is small; checks-only keeps every type, safety and
+# linearity check and skips the optional optimisation pipeline, which is what
+# the other std/game apps ship with.
+optimize = "checks-only"
+compiler-memory-mb = 2048
+
+[run]
+display = "gl"
+
+[sdk]
+version = "0.4.0"

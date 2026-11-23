@@ -1,0 +1,207 @@
+# world.fpr -- one 16 ms frame of the world: movement, collision, the fight.
+#
+# The prototype's update(delta) with the frame rate made explicit: dt is 16 ms,
+# so gravity, speeds and cooldowns are the same numbers it used per second.
+# Everything is milli.  Each transition answers the model and the SOUND CUES it
+# earned; game.fpr turns those into the commands a runner performs, so nothing
+# here touches a device (tests/game.fpr plays frames with no window at all).
+
+unsafe module.
+
+Pr = use "prelude".
+Lv = use "level".
+Md = use "model".
+
+dt = 16.
+grav = 0 - 22000.
+speed = 5500.
+jumpForce = 8500.
+rad = 280.
+maxMobs = 6.
+slashWind = 160.
+slashCool = 420.
+burstWind = 380.
+burstCool = 1050.
+# the level's edges: the prototype clamps x and respawns below y = -2
+leftEdge = 0 - 24000.
+rightEdge = 24000.
+fallOut = 0 - 2000.
+
+# ---- what a key being down means ---------------------------------------------
+held m k = Pr.contains m.down k.
+left m = held m Pr.kLeft or held m Pr.kA.
+right m = held m Pr.kRight or held m Pr.kD.
+upKey m = held m Pr.kUp or held m Pr.kW.
+downKey m = held m Pr.kDown or held m Pr.kS.
+jumpKey m = held m Pr.kSpace or upKey m.
+
+# ---- one frame -----------------------------------------------------------------
+tick m =
+  casting = m.sCast > 0 or m.bCast > 0;
+  face = if left m then 0 - 1 else (if right m then 1 else m.face);
+  startsSlash = held m Pr.kJ and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
+  startsBurst = held m Pr.kK and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
+  # a cast fires on the frame its wind-up runs out, then it is on cooldown
+  fires = m.sCast > 0 and m.sCast - dt <= 0;
+  bursts = m.bCast > 0 and m.bCast - dt <= 0;
+  m1 = { m | slash = if startsSlash then slashCool else Pr.dec m.slash dt,
+             burst = if startsBurst then burstCool else Pr.dec m.burst dt,
+             sCast = Pr.dec (if startsSlash then slashWind else m.sCast) dt,
+             bCast = Pr.dec (if startsBurst then burstWind else m.bCast) dt,
+             face = face, ms = m.ms + dt };
+  (m3, c2) = if fires then strike (slashFx m1) (m1.px + face * 750) (m1.py + 180) face m1.face
+             else (m1, Nil);
+  c3 = if fires then "slash" :: c2 else c2;
+  (m4, c4) = if bursts then ({ m3 | fx = Md.Burst m3.px m3.py m3.face 1500 :: m3.fx }, "burst" :: Nil)
+             else (m3, Nil);
+  cl = onLadder m4 Lv.ladders;
+  mvx = (if left m4 then 0 - 1 else 0) + (if right m4 then 1 else 0);
+  m5 = if not cl and not casting then { m4 | vx = mvx * speed, vy = m4.vy + grav * dt / 1000 }
+       else if casting then { m4 | vx = m4.vx * 55 / 100, vy = m4.vy + grav * dt / 1000 }
+       else { m4 | vx = 0, vy = 0 };
+  m6 = if cl then climbMove m5 else m5;
+  m7 = if jumpKey m6 and m6.ground and not cl and not casting then { m6 | vy = jumpForce } else m6;
+  m8 = { m7 | px = m7.px + m7.vx * dt / 1000, py = m7.py + m7.vy * dt / 1000 };
+  m9 = { m8 | px = Pr.clampI leftEdge rightEdge m8.px };
+  m10 = if m9.py < fallOut then { m9 | px = Md.startX, py = 1000, vx = 0, vy = 0 } else m9;
+  m11 = { m10 | scale = if m10.sCast > 0 then 1000 + m10.sCast * 45 % 1000 / 20 else 1000 };
+  m12 = collide { m11 | ground = False };
+  m13 = { m12 | cam = Pr.toward m12.cam m12.px 70 };
+  m14 = mobsGo m13 m13.mobs Nil;
+  m15 = spawn m14;
+  (m16, c16) = lootGo m15 m15.loot Nil Nil;
+  (m17, c17) = fxGo m16 m16.fx Nil;
+  (m17, c3 + c4 + c16 + c17).
+
+# a ladder holds you still unless you climb it
+climbMove m =
+  if upKey m then { m | vy = 3500 }
+  else if downKey m then { m | vy = 0 - 3500 }
+  else m.
+
+onLadder m ls = case ls of
+    Nil -> False
+  | Lv.Ladder x bottom h :: more ->
+      if Pr.absI (m.px - x) < 500 and m.py > bottom and m.py < bottom + h + 400 and
+         (upKey m or downKey m) and not (left m or right m)
+      then True
+      else onLadder m more.
+
+# ---- standing on things ---------------------------------------------------------
+# The prototype's window: a body lands when its feet are within 350 milli of a
+# platform's top surface and it is not moving up.  Highest first would be
+# nicer; the list order it used is kept so replays match it.
+collide m = landAll Lv.plats m.
+
+landAll ps acc = case ps of
+    Nil -> acc
+  | Lv.Plat x top w d cr cg cb :: more ->
+      near = acc.px > x - w / 2 - rad and acc.px < x + w / 2 + rad;
+      on = acc.py - rad <= top + 150 and acc.py - rad >= top - 200 and acc.vy <= 0;
+      acc2 = if near and on
+             then { acc | py = top + 150 + rad * 300 / 1000, vy = 0, ground = True }
+             else acc;
+      landAll more acc2.
+
+# ---- the fight --------------------------------------------------------------------
+slashFx m = { m | fx = Md.Slash (m.px + m.face * 500) (m.py + 250) 260 :: m.fx }.
+
+# a slash hits every live mob inside the box in front of the player
+strike m hx hy at face = hitAll m m.mobs hx hy at face Nil Nil.
+
+hitAll m ms hx hy at face acc cues = case ms of
+    Nil -> ({ m | mobs = Pr.rev acc Nil }, cues)
+  | mob :: more ->
+      live = mob.hp > 0 and Pr.absI (mob.mx - hx) < 950 and Pr.absI (mob.base + 280 - hy) < 1140;
+      if live then
+        (m2, mob2, cs) = hurt m mob at face;
+        hitAll m2 more hx hy at face (mob2 :: acc) (cs + cues)
+      else hitAll m more hx hy at face (mob :: acc) cues.
+
+# knockback, flash, a hit point; a kill pays xp and may drop loot
+hurt m mob at face =
+  mob1 = { mob | kb = face * 5500, flash = 220, hp = mob.hp - 1 };
+  hit = { m | fx = Md.Impact (mob.mx + 300) (mob.base + 420) 300 :: m.fx };
+  if mob1.hp > 0 then (hit, mob1, "hit" :: Nil)
+  else
+    s = Pr.rnd hit.seed;
+    m2 = gainXp { hit | seed = s } (12 + s % 8);
+    m3 = if s / 3 % 1000 < 700 then { m2 | loot = newLoot s mob.mx mob.base :: m2.loot } else m2;
+    cues = if m2.lvl > hit.lvl then "level" :: "kill" :: Nil else "kill" :: Nil;
+    (m3, { mob1 | dead = 1200 }, cues).
+
+newLoot s x y =
+  kind = s / 7 % 4;
+  (cr, cg, cb) = lootColour kind;
+  { lx = x, ly = y + 300, kind = kind, cr = cr, cg = cg, cb = cb, life = 20000 }.
+lootColour k = case k of
+    0 -> (180, 800, 445)
+  | 1 -> (945, 765, 250)
+  | 2 -> (155, 680, 375)
+  | n -> (205, 600, 860).
+
+# the prototype's curve: 40 xp to level 2, then 1.35x each level
+gainXp m amt = lvlUp { m | xp = m.xp + amt }.
+lvlUp m = if m.xp >= m.xpNext
+  then lvlUp { m | xp = m.xp - m.xpNext, lvl = m.lvl + 1, xpNext = m.xpNext * 135 / 100 }
+  else m.
+
+# ---- the mobs -------------------------------------------------------------------
+liveCount ms n = case ms of
+    Nil -> n
+  | mob :: more -> liveCount more (if mob.hp > 0 then n + 1 else n).
+
+# a dead mob fades over 1.2 s and is then gone; a live one bobs and its
+# knockback decays by 18% a frame
+mobsGo m ms acc = case ms of
+    Nil -> { m | mobs = Pr.rev acc Nil }
+  | mob :: more ->
+      if mob.hp <= 0 then
+        (if mob.dead - dt <= 0 then mobsGo m more acc
+         else mobsGo m more ({ mob | dead = mob.dead - dt } :: acc))
+      else
+        kb = mob.kb * 820 / 1000;
+        mob2 = { mob | mx = mob.mx + kb * dt * 7 / 1000, kb = kb, flash = Pr.dec mob.flash dt };
+        mobsGo m more (mob2 :: acc).
+
+# one new mob every so often while there is room (1.2% of frames)
+spawn m =
+  s = Pr.rnd m.seed;
+  m1 = { m | seed = s };
+  if liveCount m.mobs 0 < maxMobs and s % 1000 < 12
+  then { m1 | mobs = Md.newMob (s / 3) ((0 - 20000) + s / 11 % 40000) 400 :: m1.mobs }
+  else m1.
+
+# ---- the loot -------------------------------------------------------------------
+# the player collects what it walks into; anything older than 20 s is gone
+lootGo m ls acc cues = case ls of
+    Nil -> ({ m | loot = Pr.rev acc Nil }, cues)
+  | l :: more ->
+      life = l.life - dt;
+      near = Pr.absI (m.px - l.lx) < 550 and Pr.absI (m.py - Md.bobLoot m l) < 700;
+      if near then lootGo (collect m l) more acc ("pickup" :: cues)
+      else if life > 0 then lootGo m more ({ l | life = life } :: acc) cues
+      else lootGo m more acc cues.
+
+collect m l = case l.kind of
+    0 -> { m | slime = m.slime + 1 }
+  | 1 -> { m | coin = m.coin + 1 }
+  | 2 -> { m | herb = m.herb + 1 }
+  | n -> { m | gem = m.gem + 1 }.
+
+# ---- the effects ----------------------------------------------------------------
+# a burst travels at 9 units a second; every effect is gone in well under 2 s
+fxGo m fs acc = case fs of
+    Nil -> ({ m | fx = Pr.rev acc Nil }, Nil)
+  | f :: more ->
+      (f2, keep) = ageFx f;
+      if keep then fxGo m more (f2 :: acc) else fxGo m more acc.
+
+ageFx f = case f of
+    Md.Slash x y life ->
+      if life - dt <= 0 then (f, False) else (Md.Slash x y (life - dt), True)
+  | Md.Burst x y face life ->
+      if life - dt <= 0 then (f, False)
+      else (Md.Burst (x + face * 9000 * dt / 1000) y face (life - dt), True)
+  | Md.Impact x y life ->
+      if life - dt <= 0 then (f, False) else (Md.Impact x y (life - dt), True).

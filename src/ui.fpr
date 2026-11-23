@@ -1,0 +1,89 @@
+# ui.fpr -- the 2D layer over the world: the prototype's DOM, as a scene2d tree.
+#
+# A 960 x 600 virtual screen.  The top-left block is the prototype's #ui-top
+# (title and keys); the bottom band is #ui-bottom (level, the XP bar, the
+# inventory).  scene2d measures and places the tree and hands back entities for
+# the walker's second pass, drawn over the scene with the depth cleared.
+#
+# The tree is rebuilt every frame, as terra2's is: the HUD is a dozen boxes and
+# a few hundred glyph cells, and building it is cheaper than tracking which
+# glyph changed.
+
+unsafe module.
+
+Pr = use "prelude".
+Md = use "model".
+S2 = use "mods/scene2d".
+
+Box = S2.Box.
+Lbl = S2.Lbl.
+Row = S2.Row.
+Col = S2.Col.
+Pad = S2.Pad.
+Gap = S2.Gap.
+W = S2.W.
+H = S2.H.
+Grow = S2.Grow.
+Bg = S2.Bg.
+Fg = S2.Fg.
+Bord = S2.Bord.
+Fs = S2.Fs.
+Round = S2.Round.
+Center = S2.Center.
+Mid = S2.Mid.
+Ellip = S2.Ellip.
+
+uiW = 960.
+uiH = 600.
+
+ink = (235, 240, 245).
+dim = (150, 158, 170).
+panel = (24, 26, 34).
+edge = (70, 76, 92).
+track = (52, 56, 68).
+accent = (74, 144, 226).
+accentSoft = (126, 200, 255).
+
+# the value the runner draws over the world: entities and the camera distance
+ui m =
+  (ents, slots) = S2.buildW (uiW, uiH) (tree m);
+  (ents, S2.camAt uiH).
+
+tree m =
+  Box [Col, W uiW, H uiH, Pad 16, Gap 6]
+      [title, grow, hud m].
+
+grow = Box [Grow] Nil.
+
+title =
+  Box [Row, Gap 8, Mid]
+      [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] "NEW STORY"],
+       Lbl [Fs 11, Fg dim] "arrows or WASD move  ·  space jumps  ·  J slash  ·  K burst  ·  P shot  ·  Q quit"].
+
+hud m =
+  Box [Row, Center] [panelFor m].
+
+panelFor m =
+  Box [Row, Pad 12, Round 12, Bg panel, Bord edge, Gap 16, Mid]
+      [level m, xpBar m, inventory m].
+
+level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "{m.lvl}"].
+
+# The bar is two boxes side by side in a bordered frame: the filled part in the
+# accent colour, the rest in the track colour.  scene2d places children along
+# an axis and has no absolute overlay, so a bar is a row of two widths.
+xpBar m =
+  fill = Pr.clampI 0 220 (220 * m.xp / m.xpNext);
+  Box [Row, Gap 0, Bord edge, Round 6]
+      [Box [W fill, H 12, Bg accent, Round 6] Nil,
+       Box [W (220 - fill), H 12, Bg track, Round 6] Nil].
+
+inventory m =
+  Box [Row, Gap 10, Mid]
+      [Lbl [Fs 11, Fg dim] "XP {m.xp}/{m.xpNext}",
+       chip accentSoft "slime {m.slime}",
+       chip accentSoft "coin {m.coin}",
+       chip accentSoft "herb {m.herb}",
+       chip accentSoft "gem {m.gem}"].
+
+chip col s = Box [Row, Pad 5, Round 9, Bg track, Mid] [Lbl [Fs 11, Fg col] s].

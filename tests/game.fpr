@@ -1,0 +1,158 @@
+# tests/game.fpr -- the game with no window: frames, keys, and what they mean.
+#
+#   fpr build tests/game.fpr -o /tmp/newstory-test && /tmp/newstory-test
+#
+# Every input goes through the same path a runner uses: Game.step takes a
+# Game.Input, the game's own subscriptions decide whether anybody wants it,
+# and update is the only thing that changes the model.  Nothing here opens a
+# window, starts an actor or reads a device.
+
+unsafe program.
+
+Game = use "std/game".
+Pr = use "../src/prelude".
+Md = use "../src/model".
+Wd = use "../src/world".
+Gm = use "../src/game".
+Sn = use "../src/scene".
+
+a = Game.app Gm.init Gm.update Gm.subs unframed.
+unframed m = m.
+
+# ---- the driver ------------------------------------------------------------------
+press m k = case Game.step a (Game.Key k) m of (m2, es) -> m2.
+release m k = case Game.step a (Game.KeyUp k) m of (m2, es) -> m2.
+
+frames : (n : Int | measure n) -> a -> a .
+frames n m = if n <= 0 then m else
+  frames (n - 1) (case Game.step a (Game.Elapsed Wd.dt) m of (m2, es) -> m2).
+
+# one frame, keeping the effects it asked for
+frame m = case Game.step a (Game.Elapsed Wd.dt) m of (m2, es) -> (m2, es).
+
+# ---- small readers ---------------------------------------------------------------
+count : (xs : List b | measure xs) -> Int .
+count xs = case xs of Nil -> 0 | x :: more -> 1 + count more.
+
+sumHp ms = case ms of
+    Nil -> 0
+  | mob :: more -> Pr.maxI 0 mob.hp + sumHp more.
+
+lootKinds ls = case ls of
+    Nil -> Nil
+  | l :: more -> l.kind :: lootKinds more.
+
+hasSound name es = case es of
+    Nil -> False
+  | Game.ESound n v :: more -> if n == name then True else hasSound name more
+  | e :: more -> hasSound name more.
+
+# ---- the checks --------------------------------------------------------------------
+checkClass label ok = if ok then print "ok {label}" else print "FAIL {label}".
+
+# a mob standing one slash in front of the player, keeping the damage it has
+# already taken (a hit knocks it out of reach, so the test puts it back)
+frontMob m =
+  hp = Md.minLiveHp m.mobs 3;
+  { m | mobs = [{ mx = m.px + 750, base = 400, hp = hp, kb = 0, flash = 0, dead = 0,
+                  phase = 0, cr = 610, cg = 350, cb = 715 }] }.
+
+# cast until the slash has landed (12 frames is the 160 ms wind-up and a margin)
+castUntilHit m = castGo 12 m Nil.
+castGo n m acc = if n <= 0 then (m, acc) else
+  case frame m of (m2, es) ->
+    if hasSound "hit" es then (m2, acc + es) else castGo (n - 1) m2 (acc + es).
+
+main =
+  (m0, c0) = Gm.init 0;
+  # ---- a new game stands on the ground, with mobs to fight ----
+  _ = checkClass "starts standing on the ground" (m0.ground and m0.py == 634);
+  _ = checkClass "starts with four mobs" (count m0.mobs == 4 and sumHp m0.mobs == 12);
+  _ = checkClass "starts at level 1 with 40 to the next" (m0.lvl == 1 and m0.xpNext == 40);
+  # ---- held keys: a press moves every frame until the release arrives ----
+  w1 = frames 1 (press m0 Pr.kRight);
+  _ = checkClass "one frame of holding right moves 88 milli" (w1.px == m0.px + 88);
+  w40 = frames 39 w1;
+  _ = checkClass "forty frames of holding right move 3520 milli" (w40.px == m0.px + 3520);
+  _ = checkClass "the camera follows the player" (w40.cam > m0.cam and w40.cam < w40.px);
+  s40 = frames 5 (release w40 Pr.kRight);
+  _ = checkClass "a release stops the player" (s40.px == w40.px and s40.vx == 0);
+  _ = checkClass "a release empties the held set" (Pr.contains s40.down Pr.kRight == False);
+  # ---- the jump, at an x with nothing overhead (the level's mounds start at
+  # -3500 and -500; -2000 is open ground) ----
+  flat = { s40 | px = 0 - 2000 };
+  j1 = frames 1 (press flat Pr.kSpace);
+  _ = checkClass "space leaves the ground" (j1.vy > 0 and j1.py > flat.py and not j1.ground);
+  jn = frames 60 (release j1 Pr.kSpace);
+  _ = checkClass "gravity brings it back down" (jn.ground and jn.py == flat.py);
+  # ---- a ladder ----
+  lad = { s40 | px = 0 - 10000, py = 900 };
+  l1 = frames 5 (press lad Pr.kUp);
+  _ = checkClass "up on a ladder climbs" (l1.py > 900 and not l1.ground);
+  l2 = frames 5 (release l1 Pr.kUp);
+  _ = checkClass "letting go of the ladder holds position" (Pr.absI (l2.py - l1.py) < 200);
+  # ---- the fight ----
+  fm = frontMob s40;
+  (mh, eh) = castUntilHit (press fm Pr.kJ);
+  _ = checkClass "a slash takes a hit point" (Md.minLiveHp mh.mobs 3 == 2);
+  _ = checkClass "a slash asks for a slash sound and a hit sound"
+        (hasSound "slash" eh and hasSound "hit" eh);
+  _ = checkClass "a slash leaves a slash effect" (count mh.fx >= 1);
+  # three slashes kill: the mob is put back in front each time, because a hit
+  # knocks it out of reach (the prototype does the same), and each cast waits
+  # out the 420 ms cooldown
+  (k1, _) = castUntilHit (press (frontMob (frames 30 mh)) Pr.kJ);
+  (k2, e2) = castUntilHit (press (frontMob (frames 30 k1)) Pr.kJ);
+  _ = checkClass "three slashes kill" (Md.hasDead k2.mobs);
+  _ = checkClass "a kill asks for a kill sound" (hasSound "kill" e2);
+  _ = checkClass "a kill pays experience" (k2.xp > 0);
+  _ = checkClass "a kill drops loot" (count k2.loot == 1);
+  # ---- the level curve ----
+  lv = Wd.gainXp s40 40;
+  _ = checkClass "40 xp is level 2, and the next level costs 54"
+        (lv.lvl == 2 and lv.xpNext == 54 and lv.xp == 0);
+  # ---- falling out of the world ----
+  fall = { s40 | py = 0 - 3000 };
+  fb = frames 1 fall;
+  _ = checkClass "below the world you respawn at the start" (fb.px == Md.startX and fb.py == 1000);
+  # ---- loot is collected by walking into it ----
+  near = { s40 | loot = [{ lx = s40.px, ly = s40.py, kind = 1, cr = 945, cg = 765, cb = 250, life = 20000 }] };
+  (lk, ek) = frame near;
+  _ = checkClass "walking into loot collects it" (lk.coin == 1 and count lk.loot == 0);
+  _ = checkClass "a pickup asks for a pickup sound" (hasSound "pickup" ek);
+  # ---- the scene ----
+  w5 = sceneDyns (Sn.world s40);
+  n5 = sceneCount w5;
+  _ = checkClass "the scene has the level, the props and the player" (n5 > 60);
+  _ = checkClass "the same model builds the same scene" (sceneCount (sceneDyns (Sn.world s40)) == n5);
+  _ = checkClass "the scene has the player in it" (sceneHasPlayer w5 s40.px);
+  # ---- determinism ----
+  (d1, _) = Gm.init 0;
+  (d2, _) = Gm.init 0;
+  _ = checkClass "the same flags make the same level" (sameMobs d1.mobs d2.mobs);
+  print "newstory game: done".
+
+# the walker reads Scene statics dynamics lights camera; the level is all in
+# dynamics (see scene.fpr on why nothing is a static)
+sceneDyns s = case s of
+    Sn.Scene statics dynamics lights camera -> dynamics
+  | other -> Nil.
+
+sceneCount : (es : List Sn.Gfx | measure es) -> Int .
+sceneCount es = case es of
+    Nil -> 0
+  | e :: more -> 1 + sceneCount more.
+
+# the body entity sits 280 above the feet, so the player is (px, 914)
+sceneHasPlayer : (es : List Sn.Gfx | measure es) -> Int -> Bool .
+sceneHasPlayer es px = case es of
+    Nil -> False
+  | Sn.Ent mesh (x, y, z) yaw scale col :: more ->
+      if x == px and y == 914 then True else sceneHasPlayer more px
+  | e :: more -> sceneHasPlayer more px.
+
+sameMobs a b = case a of
+    Nil -> (case b of Nil -> True | y :: more -> False)
+  | x :: more -> (case b of
+        Nil -> False
+      | y :: rest -> if x.mx == y.mx and x.cr == y.cr then sameMobs more rest else False).

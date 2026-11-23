@@ -1,0 +1,98 @@
+# New Story
+
+A 2.5D side-view platformer for FP-RISC on QOS: a chibi with a three-hit slash and a
+burst projectile, mobs that bob and drop loot, an XP curve, and a level of mounds,
+ramps, ladders, trees and drifting clouds. It is a port of the single-file three.js
+prototype `25d-platformer-prototype.html`, kept in the same shape: one model, one
+`update` per input, one `view` per frame.
+
+![A frame of the game](evidence/moved.png)
+
+## Install and run
+
+Needs a QOS Portable SDK whose `std/game` has the `KeysUp` subscription (key releases,
+[docs/2026-11-23-KEY-RELEASE.md](https://github.com/hyperswine/fprisc/blob/main/docs/2026-11-23-KEY-RELEASE.md)),
+and `qos.toml` pins 0.4.0. Until that release exists, put a staged SDK's `bin/` first
+on `PATH`. Tested on macOS ARM64.
+
+```sh
+brew install hyperswine/tap/fprisc hyperswine/tap/qos-portable   # fprisc provides sol
+git clone https://github.com/hyperswine/newstorygame.git
+cd newstorygame
+qos build
+qos run
+```
+
+Hold the arrow keys (or WASD) to walk, space (or up) to jump, up and down on a ladder
+to climb. **J** slashes, **K** bursts, **P** captures a frame, **Q** quits. Walk into
+loot to take it.
+
+## Test
+
+```sh
+sol project.sol test
+```
+
+Two legs. The headless leg (`tests/game.fpr`) builds with `fpr` and needs no window,
+GPU or SDK: it drives the real update through the real subscriptions and checks
+standing and walking, that a press moves and a release stops, the jump and the ladder,
+a slash taking a hit point, three slashes killing (with kill xp and a loot roll), the
+XP curve, respawning below the world, loot pickup, the scene's entities, and that the
+same seed builds the same level. The window leg builds the app with `qos build`, sends
+movement/jump/slash/quit to the running game, captures frames and checks they changed.
+Screenshots and `evidence/results.json` are retained.
+
+## How it is put together
+
+`std/game`'s four pure functions, over this game's model:
+
+| file | what it is |
+|---|---|
+| [src/game.fpr](src/game.fpr) | `init`, `update`, `subs` — the only place the model changes, the only place effects are asked for |
+| [src/model.fpr](src/model.fpr) | the model's shape and a new game's starting state |
+| [src/world.fpr](src/world.fpr) | one 16 ms frame: movement, ladders, collision, the fight, loot, effects |
+| [src/level.fpr](src/level.fpr) | the level as data: platforms, ramps, ladders, props, clouds |
+| [src/scene.fpr](src/scene.fpr) | `view`'s world: the `Scene` of `Ent`s the GLES walker draws |
+| [src/ui.fpr](src/ui.fpr) | `view`'s overlay: the HUD as a `scene2d` tree |
+| [src/newstory.fpr](src/newstory.fpr) | the program: view, the cue table, `Run.run` |
+| [models/ramp/ramp.fpr](models/ramp/ramp.fpr) | the two meshes the game carries (a ramp prism, a roof pyramid) |
+
+QOS supplies everything with a device: `mods/gamerun` opens the graphics session,
+turns its events into this game's messages, performs what `update` asks for (sound
+cues, a frame capture, quit) and draws what `view` answers, with `mods/scene2d` for the
+HUD and `mods/sfx` for the sounds. There is no copy of QOS's platform code here.
+
+## What is different from the prototype
+
+- **Integer milli.** One world unit is 1000, which is the walker's unit; physics is
+  integer arithmetic at a fixed 16 ms tick instead of frame-delta floats, so a replayed
+  input file ends in the same state. The prototype's `Math.random()` is a seeded LCG.
+- **Slopes and roofs are geometry.** The walker places an entity with
+  `translate · rotY · scale`: it cannot tilt a box about z, so a ramp is a wedge mesh
+  and a roof a pyramid mesh, scaled into place.
+- **No shadows, no per-entity emissive, yaw only.** So a hit flashes the entity's
+  colour toward white, the player's head sways instead of rolling, and props read as
+  planted without cast shadows.
+- **Fog is fixed at 30–78 units** from the camera in the walker, so the camera sits 30
+  units out with a narrower lens: fog starts on the play plane and settles the trees
+  and clouds behind it into the sky.
+- **Keyboard only.** The prototype's on-screen joystick and buttons are for touch; the
+  QOS input drain is keys, wheel and pointer events, and this game subscribes to keys.
+- **The houses.** The prototype declared `createHouse` and never planted one; three
+  stand behind the play plane here.
+
+See [docs/2026-11-23-PORT.md](docs/2026-11-23-PORT.md) for the port record.
+
+## Build tools
+
+`qos.toml` (manifest 2, `kind = "app"`) describes the game. `qos build` compiles it
+with the SDK's own compiler, prelude and modules, links the SDK's app-side platform
+files and the matching FP-RISC runtime, and writes `build/newstory.qa`. `qos run`
+starts the SDK's `qosp-gl`. `sol project.sol build | run | test` only sequences those
+commands and the Sol test harness; the project carries no build scripts of its own and
+no copy of QOS's platform code.
+
+The game is small, so `qos.toml` sets `optimize = "checks-only"` and
+`compiler-memory-mb = 2048`: the optional specialisation, inlining, reuse, vector and
+receive-turn optimisations are off, and every type, safety and linearity check stays
+on.

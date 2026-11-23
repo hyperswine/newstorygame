@@ -1,0 +1,71 @@
+# prelude.fpr -- the integer helpers, the clock's sine, the level's keys.
+#
+# Everything the game says about space is in MILLI: one world unit is 1000,
+# which is also the unit the GLES walker reads (`pos`, `scale` and colours
+# are milli ints).  Nothing here is floating point, so a replayed input file
+# ends in the same state on every machine.
+
+unsafe module.
+
+M = use "std/math".
+
+# ---- keys: the evdev codes std/mvu's drain reports --------------------------
+# (105 106 103 108 arrows, 57 space, 30 a 31 s 32 d 17 w, 36 j 37 k, 16 q)
+kLeft = 105. kRight = 106. kUp = 103. kDown = 108.
+kA = 30. kS = 31. kD = 32. kW = 17.
+kSpace = 57. kJ = 36. kK = 37. kQ = 16. kP = 25.
+
+# ---- Int --------------------------------------------------------------------
+minI : Int -> Int -> Int .
+minI a b = M.min a b.
+maxI : Int -> Int -> Int .
+maxI a b = M.max a b.
+absI : Int -> Int .
+absI n = M.abs n.
+# a countdown that stops at zero
+dec : Int -> Int -> Int .
+dec x d = maxI 0 (x - d).
+# a value kept in [lo, hi]
+clampI : Int -> Int -> Int -> Int .
+clampI lo hi x = M.clamp lo hi x.
+# x scaled by k/1000, the integer way
+scaled : Int -> Int -> Int .
+scaled x k = x * k / 1000.
+# x linearly moved a fraction k/1000 of the way to y
+toward : Int -> Int -> Int -> Int .
+toward x y k = x + (y - x) * k / 1000.
+
+# ---- lists ------------------------------------------------------------------
+contains : (xs : List Int | measure xs) -> Int -> Bool .
+contains xs k = case xs of
+    Nil -> False
+  | x :: more -> if x == k then True else contains more k.
+
+remove : (xs : List Int | measure xs) -> Int -> List Int .
+remove xs k = case xs of
+    Nil -> Nil
+  | x :: more -> if x == k then remove more k else x :: remove more k.
+
+rev : (xs : List a | measure xs) -> List a -> List a .
+rev xs acc = case xs of
+    Nil -> acc
+  | x :: more -> rev more (x :: acc).
+
+nth : (xs : List a | measure xs) -> Int -> a -> a .
+nth xs i d = case xs of
+    Nil -> d
+  | x :: more -> if i <= 0 then x else nth more (i - 1) d.
+
+# ---- the clock and chance ---------------------------------------------------
+# The prototype drew from Math.random(); a game that wants a replayable run
+# draws from its own seed instead.  One step per draw, 31 bits.
+rnd : Int -> Int .
+rnd s = (s * 1103515245 + 12345) % 2147483648.
+
+# Bhaskara's sine, milli-radians in, -1000..1000 out (terra2's motion.fpr):
+# three multiplies and two divides, which is all the wobble a chibi needs.
+sinM : Int -> Int .
+sinM x =
+  r = ((x % 6283) + 6283) % 6283;
+  if r > 3142 then 0 - sinM (r - 3142)
+  else 16 * r * (3142 - r) * 1000 / (5 * 3142 * 3142 - 4 * r * (3142 - r)).
