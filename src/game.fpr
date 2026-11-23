@@ -27,13 +27,13 @@ update (Down k) m | k == Pr.kP = (m, Game.capture).
 update (Down k) m = if Pr.contains m.down k then (m, Game.none)
                     else ({ m | down = k :: m.down }, Game.none).
 update (Up k) m = ({ m | down = Pr.remove m.down k }, Game.none).
-update Tick m = case Wd.tick m of (m2, cues) -> (m2, Game.batch (cuesTo cues m2 Nil)).
+update Tick m = case Wd.tick m of (m2, cues) -> (m2, Game.batch (cuesTo cues m2)).
 
-# what a frame's cues are as the commands a runner performs: the variation is
-# the clock, so a repeated cue is never the same tone twice
-cuesTo cues m acc = case cues of
-    Nil -> acc
-  | c :: more -> cuesTo more m (Game.sound c m.ms :: acc).
+# what a frame's cues are as the commands a runner performs, in order: the
+# variation is the clock, so a repeated cue is never the same tone twice
+cuesTo cues m = case cues of
+    Nil -> Nil
+  | c :: more -> Game.sound c m.ms :: cuesTo more m.
 
 # every key is the game's business; a release for a key the game never saw
 # pressed is removed from a set that does not contain it, which changes nothing

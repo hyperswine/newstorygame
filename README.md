@@ -6,8 +6,6 @@ ramps, ladders, trees and drifting clouds. It is a port of the single-file three
 prototype `25d-platformer-prototype.html`, kept in the same shape: one model, one
 `update` per input, one `view` per frame.
 
-![A frame of the game](evidence/moved.png)
-
 ## Install and run
 
 Needs a QOS Portable SDK whose `std/game` has the `KeysUp` subscription (key releases,
