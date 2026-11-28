@@ -16,6 +16,7 @@
 unsafe module.
 
 Pr = use "prelude".
+M = use "std/math".
 Lv = use "level".
 Md = use "model".
 
@@ -198,17 +199,17 @@ playerEnts m es =
 mobEnts m ms es = case ms of
     Nil -> es
   | mob :: more ->
-      a = if mob.hp > 0 then 1000 else Pr.maxI 0 (mob.dead * 1000 / 1200);
+      a = if mob.hp > 0 then 1000 else M.max 0 (mob.dead * 1000 / 1200);
       k = if mob.hp > 0 then 1000 else 500;
       base = if mob.hp > 0 then Md.bobMob m mob else Md.bobMob m mob - 350;
       # a hit flashes the whole body toward warm white for 220 ms
       fl = if mob.flash > 0 then mob.flash * 1000 / 220 else 0;
-      br = Pr.maxI mob.cr fl;
-      bg = Pr.maxI mob.cg (fl * 550 / 1000);
-      bb = Pr.maxI mob.cb (fl * 150 / 1000);
-      tr = Pr.minI 1000 (mob.cr + 150);
-      tg = Pr.minI 1000 (mob.cg + 150);
-      tb = Pr.minI 1000 (mob.cb + 150);
+      br = M.max mob.cr fl;
+      bg = M.max mob.cg (fl * 550 / 1000);
+      bb = M.max mob.cb (fl * 150 / 1000);
+      tr = M.min 1000 (mob.cr + 150);
+      tg = M.min 1000 (mob.cg + 150);
+      tb = M.min 1000 (mob.cb + 150);
       body = ent es "sphere" (mob.mx, base + 280, actorZ) 0
                (280 * k / 1000, 280 * k / 1000, 280 * k / 1000) (c4 br bg bb a);
       head = ent body "sphere" (mob.mx, base + 620, actorZ) 0
@@ -234,7 +235,7 @@ fxEnt m f es = case f of
         (650, 650, 650) (c4 0 1000 1000 (life * 1000 / 260))
   | Md.Burst x y face life ->
       ent es "sphere" (x, y + 350, actorZ) 0 (150, 150, 150)
-        (c4 1000 400 1000 (Pr.minI 1000 (life * 1000 / 1500)))
+        (c4 1000 400 1000 (M.min 1000 (life * 1000 / 1500)))
   | Md.Impact x y life ->
       grow = 1000 + (300 - life) * 2200 / 300;
       ent es "sphere" (x, y, actorZ) 0 (220 * grow / 1000, 220 * grow / 1000, 220 * grow / 1000)

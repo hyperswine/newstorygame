@@ -9,6 +9,8 @@
 unsafe module.
 
 Pr = use "prelude".
+L = use "std/list".
+M = use "std/math".
 Lv = use "level".
 Md = use "model".
 
@@ -62,7 +64,7 @@ tick m =
   m6 = if cl then climbMove m5 else m5;
   m7 = if jumpKey m6 and m6.ground and not cl and not casting then { m6 | vy = jumpForce } else m6;
   m8 = { m7 | px = m7.px + m7.vx * dt / 1000, py = m7.py + m7.vy * dt / 1000 };
-  m9 = { m8 | px = Pr.clampI leftEdge rightEdge m8.px };
+  m9 = { m8 | px = M.clamp leftEdge rightEdge m8.px };
   m10 = if m9.py < fallOut then { m9 | px = Md.startX, py = 1000, vx = 0, vy = 0 } else m9;
   m11 = { m10 | scale = if m10.sCast > 0 then 1000 + m10.sCast * 45 % 1000 / 20 else 1000 };
   m12 = collide { m11 | ground = False };
@@ -82,7 +84,7 @@ climbMove m =
 onLadder m ls = case ls of
     Nil -> False
   | Lv.Ladder x bottom h :: more ->
-      if Pr.absI (m.px - x) < 500 and m.py > bottom and m.py < bottom + h + 400 and
+      if M.abs (m.px - x) < 500 and m.py > bottom and m.py < bottom + h + 400 and
          (upKey m or downKey m) and not (left m or right m)
       then True
       else onLadder m more.
@@ -110,9 +112,9 @@ slashFx m = { m | fx = Md.Slash (m.px + m.face * 500) (m.py + 250) 260 :: m.fx }
 strike m hx hy at face = hitAll m m.mobs hx hy at face Nil Nil.
 
 hitAll m ms hx hy at face acc cues = case ms of
-    Nil -> ({ m | mobs = Pr.rev acc Nil }, cues)
+    Nil -> ({ m | mobs = L.reverse acc }, cues)
   | mob :: more ->
-      live = mob.hp > 0 and Pr.absI (mob.mx - hx) < 950 and Pr.absI (mob.base + 280 - hy) < 1140;
+      live = mob.hp > 0 and M.abs (mob.mx - hx) < 950 and M.abs (mob.base + 280 - hy) < 1140;
       if live then
         (m2, mob2, cs) = hurt m mob at face;
         hitAll m2 more hx hy at face (mob2 :: acc) (cs + cues)
@@ -154,7 +156,7 @@ liveCount ms n = case ms of
 # a dead mob fades over 1.2 s and is then gone; a live one bobs and its
 # knockback decays by 18% a frame
 mobsGo m ms acc = case ms of
-    Nil -> { m | mobs = Pr.rev acc Nil }
+    Nil -> { m | mobs = L.reverse acc }
   | mob :: more ->
       if mob.hp <= 0 then
         (if mob.dead - dt <= 0 then mobsGo m more acc
@@ -175,10 +177,10 @@ maybeSpawnMob m =
 # ---- the loot -------------------------------------------------------------------
 # the player collects what it walks into; anything older than 20 s is gone
 lootGo m ls acc cues = case ls of
-    Nil -> ({ m | loot = Pr.rev acc Nil }, cues)
+    Nil -> ({ m | loot = L.reverse acc }, cues)
   | l :: more ->
       life = l.life - dt;
-      near = Pr.absI (m.px - l.lx) < 550 and Pr.absI (m.py - Md.bobLoot m l) < 700;
+      near = M.abs (m.px - l.lx) < 550 and M.abs (m.py - Md.bobLoot m l) < 700;
       if near then lootGo (collect m l) more acc ("pickup" :: cues)
       else if life > 0 then lootGo m more ({ l | life = life } :: acc) cues
       else lootGo m more acc cues.
@@ -192,7 +194,7 @@ collect m l = case l.kind of
 # ---- the effects ----------------------------------------------------------------
 # a burst travels at 9 units a second; every effect is gone in well under 2 s
 fxGo m fs acc = case fs of
-    Nil -> ({ m | fx = Pr.rev acc Nil }, Nil)
+    Nil -> ({ m | fx = L.reverse acc }, Nil)
   | f :: more ->
       (f2, keep) = ageFx f;
       if keep then fxGo m more (f2 :: acc) else fxGo m more acc.

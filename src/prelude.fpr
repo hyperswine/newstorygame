@@ -15,18 +15,9 @@ kA = 30. kS = 31. kD = 32. kW = 17.
 kSpace = 57. kJ = 36. kK = 37. kQ = 16. kP = 25.
 
 # ---- Int --------------------------------------------------------------------
-minI : Int -> Int -> Int .
-minI a b = M.min a b.
-maxI : Int -> Int -> Int .
-maxI a b = M.max a b.
-absI : Int -> Int .
-absI n = M.abs n.
 # a countdown that stops at zero
 dec : Int -> Int -> Int .
-dec x d = maxI 0 (x - d).
-# a value kept in [lo, hi]
-clampI : Int -> Int -> Int -> Int .
-clampI lo hi x = M.clamp lo hi x.
+dec x d = M.max 0 (x - d).
 # x scaled by k/1000, the integer way
 scaled : Int -> Int -> Int .
 scaled x k = x * k / 1000.
@@ -40,12 +31,6 @@ contains xs k = L.member k xs.
 
 remove : List Int -> Int -> List Int .
 remove xs k = L.filter (fn x -> x != k) xs.
-
-rev : List a -> List a -> List a .
-rev xs acc = L.revOnto xs acc.
-
-nth : List a -> Int -> a -> a .
-nth xs i d = L.getWithDefault d (if i < 0 then 0 else i) xs.
 
 # ---- the clock and chance ---------------------------------------------------
 # The prototype drew from Math.random(); a game that wants a replayable run

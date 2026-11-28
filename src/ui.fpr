@@ -12,6 +12,7 @@
 unsafe module.
 
 Pr = use "prelude".
+M = use "std/math".
 Md = use "model".
 S2 = use "mods/scene2d".
 
@@ -73,7 +74,7 @@ level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "
 # accent colour, the rest in the track colour.  scene2d places children along
 # an axis and has no absolute overlay, so a bar is a row of two widths.
 xpBar m =
-  fill = Pr.clampI 0 220 (220 * m.xp / m.xpNext);
+  fill = M.clamp 0 220 (220 * m.xp / m.xpNext);
   Box [Row, Gap 0, Bord edge, Round 6]
       [Box [W fill, H 12, Bg accent, Round 6] Nil,
        Box [W (220 - fill), H 12, Bg track, Round 6] Nil].

@@ -11,6 +11,7 @@ unsafe program.
 
 Game = use "std/game".
 Pr = use "../src/prelude".
+M = use "std/math".
 Md = use "../src/model".
 Wd = use "../src/world".
 Gm = use "../src/game".
@@ -36,7 +37,7 @@ count xs = case xs of Nil -> 0 | x :: more -> 1 + count more.
 
 sumHp ms = case ms of
     Nil -> 0
-  | mob :: more -> Pr.maxI 0 mob.hp + sumHp more.
+  | mob :: more -> M.max 0 mob.hp + sumHp more.
 
 lootKinds ls = case ls of
     Nil -> Nil
@@ -90,7 +91,7 @@ main =
   l1 = frames 5 (press lad Pr.kUp);
   _ = checkClass "up on a ladder climbs" (l1.py > 900 and not l1.ground);
   l2 = frames 5 (release l1 Pr.kUp);
-  _ = checkClass "letting go of the ladder holds position" (Pr.absI (l2.py - l1.py) < 200);
+  _ = checkClass "letting go of the ladder holds position" (M.abs (l2.py - l1.py) < 200);
   # ---- the fight ----
   fm = frontMob s40;
   (mh, eh) = castUntilHit (press fm Pr.kJ);
