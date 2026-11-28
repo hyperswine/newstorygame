@@ -7,8 +7,6 @@
 # is the slope mesh scaled to (width, rise, depth): the tilt is geometry, not a
 # rotation (see models/ramp/ramp.fpr).
 
-unsafe module.
-
 # the top surface of the level's ground platform: what a mound stands on
 groundTop = 400.
 

@@ -9,8 +9,6 @@
 # a few hundred glyph cells, and building it is cheaper than tracking which
 # glyph changed.
 
-unsafe module.
-
 Pr = use "prelude".
 M = use "std/math".
 Md = use "model".

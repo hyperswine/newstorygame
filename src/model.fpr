@@ -5,8 +5,6 @@
 # two pieces of bookkeeping a real-time game needs -- the held keys (`down`)
 # and the seed every random draw comes from.
 
-unsafe module.
-
 Pr = use "prelude".
 L = use "std/list".
 M = use "std/math".
@@ -68,6 +66,7 @@ init flags =
 
 xpFirst = 40.
 
+scatter : (n : Int | measure n) -> _ -> _ .
 scatter n m | n <= 0 = m.
 scatter n m =
   s = Pr.rnd m.seed;

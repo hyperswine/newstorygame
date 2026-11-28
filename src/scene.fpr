@@ -13,8 +13,6 @@
 #   - per-entity emissive: a hit flashes the entity's COLOUR toward white
 #   - shadows: none to draw; props sit on the ground plane and read as planted
 
-unsafe module.
-
 Pr = use "prelude".
 M = use "std/math".
 Lv = use "level".
@@ -45,7 +43,7 @@ world m =
   es3 = propEnts Lv.props es2;
   es4 = houseEnts Lv.houses es3;
   es5 = cloudEnts m Lv.clouds 0 es4;
-  es6 = leafEnts m 0 es5;
+  es6 = leafEnts m Lv.leafCount 0 es5;
   es7 = playerEnts m es6;
   es8 = mobEnts m m.mobs es7;
   es9 = lootEnts m m.loot es8;
@@ -63,6 +61,7 @@ ent : List Gfx -> String -> (Int, Int, Int) -> Int -> (Int, Int, Int) -> (Int, I
 ent es mesh pos yaw scale col = Ent mesh pos yaw scale col :: es.
 
 # ---- the ground ----------------------------------------------------------------
+platEnts : (ps : List _ | measure ps) -> _ -> _ .
 platEnts ps es = case ps of
     Nil -> es
   | Lv.Plat x top w d h cr cg cb :: more ->
@@ -73,25 +72,30 @@ platEnts ps es = case ps of
       floor = if top - h > Lv.groundTop then Lv.groundTop else top - h;
       platEnts more (ent es "cube" (x, (top + floor) / 2, 0 - d / 2) 0 (w, top - floor, d) (opaque cr cg cb)).
 
+rampEnts : (rs : List _ | measure rs) -> _ -> _ .
 rampEnts rs es = case rs of
     Nil -> es
   | Lv.Ramp x top w rise d cr cg cb :: more ->
       rampEnts more (ent es "ramp" (x - w / 2, top - rise, 0 - d / 2) 0 (w, rise, d) (opaque cr cg cb)).
 
 # two rails and a rung every 300 milli, as the prototype hung them
+ladderEnts : (ls : List _ | measure ls) -> _ -> _ .
 ladderEnts ls es = case ls of
     Nil -> es
   | Lv.Ladder x bottom h :: more ->
       es2 = ent es "cube" (x - 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 360 250 200);
       es3 = ent es2 "cube" (x + 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 360 250 200);
-      ladderEnts more (rungs es3 x bottom h 0).
+      ladderEnts more (rungs es3 x bottom (h / 300) 0).
 
-rungs es x bottom h i =
-  if i >= h / 300 then es
+# n rungs, one every 300 milli of the ladder's height
+rungs : _ -> _ -> _ -> (n : Int) -> (i : Int | measure (n - i)) -> _ .
+rungs es x bottom n i =
+  if i >= n then es
   else rungs (ent es "cube" (x, bottom + i * 300 + 150, 120) 0 (380, 40, 40) (opaque 360 250 200))
-             x bottom h (i + 1).
+             x bottom n (i + 1).
 
 # ---- the scenery ---------------------------------------------------------------
+propEnts : (ps : List _ | measure ps) -> _ -> _ .
 propEnts ps es = case ps of
     Nil -> es
   | Lv.Prop kind x z cr cg cb :: more ->
@@ -132,6 +136,7 @@ rock x z cr cg cb es =
 # ---- the houses ----------------------------------------------------------------
 # createHouse's proportions: a squashed wide body, an oversized roof, one round
 # window, a door and a chimney.
+houseEnts : (hs : List _ | measure hs) -> _ -> _ .
 houseEnts hs es = case hs of
     Nil -> es
   | Lv.House x z :: more ->
@@ -144,6 +149,7 @@ houseEnts hs es = case hs of
 # ---- sky and weather ----------------------------------------------------------
 # clouds drift right and wrap at the level's edge: a function of the clock, not
 # of any stored position
+cloudEnts : _ -> (cs : List _ | measure cs) -> Int -> _ -> _ .
 cloudEnts m cs i es = case cs of
     Nil -> es
   | Lv.Cloud x y z speed :: more ->
@@ -161,8 +167,9 @@ wrapX x =
   ((x + 28000) % span + span) % span - 28000.
 
 # leaves: eighteen, each on its own cycle of fall and drift, from the clock
-leafEnts m i es =
-  if i >= Lv.leafCount then es
+leafEnts : _ -> (n : Int) -> (i : Int | measure (n - i)) -> _ -> _ .
+leafEnts m n i es =
+  if i >= n then es
   else
     ph = i * 3701;
     x = wrapX (0 - 26000 + (i * 7919 + m.ms * (600 + i % 5 * 90) / 1000) % 52000);
@@ -171,7 +178,7 @@ leafEnts m i es =
     cr = if warm == 0 then 1000 else 1000;
     cg = if warm == 0 then 720 else 900;
     cb = if warm == 0 then 260 else 470;
-    leafEnts m (i + 1)
+    leafEnts m n (i + 1)
       (ent es "quad" (x, y, 0 - 2000) (i * 523 + m.ms / 3) (120, 80, 120) (c4 cr cg cb 800)).
 
 # ---- the player ---------------------------------------------------------------
@@ -196,6 +203,7 @@ playerEnts m es =
   ent armL "cube" (m.px + 220, m.py + 380 - wob, actorZ) 0 (60, 200, 60) (opaque 1000 860 675).
 
 # ---- mobs, loot, effects -------------------------------------------------------
+mobEnts : _ -> (ms : List _ | measure ms) -> _ -> _ .
 mobEnts m ms es = case ms of
     Nil -> es
   | mob :: more ->
@@ -219,12 +227,14 @@ mobEnts m ms es = case ms of
       mobEnts m more eyes.
 
 # loot is a flat coin standing on edge, turning and bobbing
+lootEnts : _ -> (ls : List _ | measure ls) -> _ -> _ .
 lootEnts m ls es = case ls of
     Nil -> es
   | l :: more ->
       lootEnts m more
         (ent es "coin" (l.lx, Md.bobLoot m l, actorZ - 100) (m.ms / 2) (160, 160, 160) (opaque l.cr l.cg l.cb)).
 
+fxEnts : _ -> (fs : List _ | measure fs) -> _ -> _ .
 fxEnts m fs es = case fs of
     Nil -> es
   | f :: more -> fxEnts m more (fxEnt m f es).

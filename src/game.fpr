@@ -8,8 +8,6 @@
 # Nothing here opens a window or touches a device: the runner performs what
 # update asks for, and tests/game.fpr plays frames with no platform at all.
 
-unsafe module.
-
 Game = use "std/game".
 O = use "std/option".
 Pr = use "prelude".
@@ -22,6 +20,8 @@ Msg = Type (Down k | Up k | Tick).
 
 init flags = (Md.init flags, Game.none).
 
+# unsafe through world.tick: a kill levels up in world.lvlUp's loop
+update : unsafe _ -> _ -> _ .
 update (Down k) m | k == Pr.kQ = (m, Game.quit).
 update (Down k) m | k == Pr.kP = (m, Game.capture).
 update (Down k) m = if Pr.contains m.down k then (m, Game.none)
@@ -31,6 +31,7 @@ update Tick m = case Wd.tick m of (m2, cues) -> (m2, Game.batch (cuesTo cues m2)
 
 # what a frame's cues are as the commands a runner performs, in order: the
 # variation is the clock, so a repeated cue is never the same tone twice
+cuesTo : (cues : List _ | measure cues) -> _ -> _ .
 cuesTo cues m = case cues of
     Nil -> Nil
   | c :: more -> Game.sound c m.ms :: cuesTo more m.
