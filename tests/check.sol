@@ -2,7 +2,7 @@
 
 C = use "sol/lib/project".
 G = use "../scripts/gui".
-J = use "sol/lib/json".
+J = use "std/jsondoc".
 
 # the game with no window and no GPU: tests/game.fpr drives the same update,
 # subscriptions and view a runner does, through fpr's own compiler
@@ -43,5 +43,5 @@ testWindow u =
        "clean quit"])),
     ("build",J.JStr "qos build and qos run (QOS Portable SDK, qos.toml v2)")]).
 
-> testHeadless Unit.
-> testWindow Unit.
+>! testHeadless Unit.
+>! testWindow Unit.
