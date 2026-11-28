@@ -68,7 +68,7 @@ tick m =
   m12 = collide { m11 | ground = False };
   m13 = { m12 | cam = Pr.toward m12.cam m12.px 70 };
   m14 = mobsGo m13 m13.mobs Nil;
-  m15 = spawn m14;
+  m15 = maybeSpawnMob m14;
   (m16, c16) = lootGo m15 m15.loot Nil Nil;
   (m17, c17) = fxGo m16 m16.fx Nil;
   (m17, c3 + c4 + c16 + c17).
@@ -165,7 +165,7 @@ mobsGo m ms acc = case ms of
         mobsGo m more (mob2 :: acc).
 
 # one new mob every so often while there is room (1.2% of frames)
-spawn m =
+maybeSpawnMob m =
   s = Pr.rnd m.seed;
   m1 = { m | seed = s };
   if liveCount m.mobs 0 < maxMobs and s % 1000 < 12
