@@ -39,16 +39,20 @@ update (Saved result) m | m.savePending =
     | Err why -> (Q.say "Progress could not be saved." { next | saveEnabled = False },
                  Game.batch (Game.log why :: (if m.quitting then [Game.quit] else Nil))).
 update (Saved _) m = (m, Game.none).
-update (Down k) m | k == Pr.kQ = writeIfNeeded { m | quitting = True } Nil.
-update (Down k) m | k == Pr.kP = (m, Game.capture).
+update (Down k) m | k == Pr.kQuit = writeIfNeeded { m | quitting = True } Nil.
+update (Down k) m | k == Pr.kCapture = (m, Game.capture).
 update _ m | m.loadPending or m.quitting = (m, Game.none).
-update (Down k) m | k == Pr.kE =
+update (Down k) m | k == Pr.kInteract or k == Pr.kUp =
   if Pr.contains m.down k then (m, Game.none)
-  else case Wd.interact { m | down = k :: m.down } of
-      (next, cues) -> afterStep m next cues.
+  else
+    held = { m | down = k :: m.down };
+    (next, cues) = if k == Pr.kUp then Wd.travel held else Wd.interact held;
+    afterStep m next cues.
 update (Down k) m = if Pr.contains m.down k then (m, Game.none)
                     else ({ m | down = k :: m.down,
-                                jumpFor = if Wd.jumpButton k then Wd.jumpBuffer else m.jumpFor }, Game.none).
+                                jumpFor = if k == Pr.kJump then Wd.jumpBuffer else m.jumpFor,
+                                slashFor = if k == Pr.kSlash then Wd.slashBuffer else m.slashFor,
+                                burstFor = if k == Pr.kBurst and m.lvl >= 3 then Wd.burstBuffer else m.burstFor }, Game.none).
 update (Up k) m = ({ m | down = Pr.remove m.down k }, Game.none).
 update Tick m = case Wd.tick m of (m2, cues) -> afterStep m m2 cues.
 

@@ -19,5 +19,5 @@ feedback before after =
   if before.lvl < after.lvl then { after | levelUntil = after.ms + 4800 }
   else after.
 
-unlockText 3 = "Level 3  /  Burst learned. Press K.".
+unlockText 3 = "Level 3  /  Burst learned. Press W.".
 unlockText _ = "Level 2  /  Slash finisher unlocked.".

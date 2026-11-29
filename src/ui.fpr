@@ -66,18 +66,18 @@ title m =
   Box [Row, Gap 8, Mid]
       [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] (Lv.name m.area)],
        Box [Row, Pad 5, Round 9, Bg panel]
-           [Lbl [Fs 11, Fg dim] (if m.lvl >= 3 then "WASD / Space jump / J slash / K burst / E interact"
-                            else "WASD / Space jump / J slash / E interact")]].
+           [Lbl [Fs 11, Fg dim] (if m.lvl >= 3 then "Arrows move / Space jump / Q slash / W burst / F interact"
+                            else "Arrows move / Space jump / Q slash / F interact")]].
 
 objective m = badge [Row, Pad 6, Round 7, Bg panel]
   (if machineCharging m then (1000, 756, 455) else dim) (objectiveText m).
 
 machineCharging m = m.area == Lv.Pump and L.any (fn mob -> mob.hp > 0 and mob.pose == Md.Wind) m.mobs.
-objectiveText m = if machineCharging m then "Core charging! Interrupt with K Burst."
+objectiveText m = if machineCharging m then "Core charging! Interrupt with W Burst."
   else if m.area == Lv.Pump and not m.machineDown then
     if L.any (fn mob -> M.abs (mob.mx - m.px) < En.reach Md.Machine) m.mobs
     then "Core sealed. Dodge the ground pulse and watch for the orange lamp."
-    else "Approach the gap. Watch for the orange lamp and use K Burst."
+    else "Approach the gap. Watch for the orange lamp and use W Burst."
   else Q.whereNext m.
 
 unlock m = if m.levelUntil > m.ms then
@@ -89,10 +89,10 @@ status m = if m.loadPending then badge [Row, Center, Pad 6, Bg panel] dim "Loadi
   else Box [H 26] Nil.
 
 interactionPrompt m = case Q.near m of
-    O.Some (Lv.Site kind _ _) -> badge [Row, Center, Pad 5, Bg panel] ink ("E  " + Q.prompt m kind)
+    O.Some (Lv.Site kind _ _) -> badge [Row, Center, Pad 5, Bg panel] ink ("F  " + Q.prompt m kind)
   | O.None -> case Wd.nearExit m of
       O.None -> Box [H 24] Nil
-    | O.Some (Lv.Exit _ label _ _) -> badge [Row, Center, Pad 5, Bg panel] ink "E  Travel to {label}".
+    | O.Some (Lv.Exit _ label _ _) -> badge [Row, Center, Pad 5, Bg panel] ink "Up  Travel to {label}".
 
 badge style colour text = Box style [Lbl [Fs 14, Fg colour] text].
 
@@ -101,8 +101,12 @@ hud m =
 
 panelFor m =
   Box [Row, Pad 12, Round 12, Bg panel, Bord edge, Gap 16, Mid]
-      [level m, chip (if m.health == 1 then (1000, 570, 420) else ink) "HP {m.health}/{Md.maxHealth}",
-       xpBar m, inventory m].
+      ([level m, chip (if m.health == 1 then (1000, 570, 420) else ink) "HP {m.health}/{Md.maxHealth}",
+       xpBar m, inventory m] + (if m.lvl >= 2 then [combo m] else Nil)).
+
+combo m =
+  n = if m.chainMs > 0 then m.chain else 0;
+  chip (if n == 3 then (1000, 756, 455) else accentSoft) "Slash {n}/3".
 
 level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "{m.lvl}"].
 

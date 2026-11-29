@@ -8,11 +8,10 @@
 L = use "std/list".
 M = use "std/math".
 
-# ---- keys: the evdev codes std/mvu's drain reports --------------------------
-# (105 106 103 108 arrows, 57 space, 30 a 31 s 32 d 17 w, 36 j 37 k, 16 q)
+# ---- keys: the evdev codes reported by QOS ---------------------------------
 kLeft = 105. kRight = 106. kUp = 103. kDown = 108.
-kA = 30. kS = 31. kD = 32. kW = 17.
-kE = 18. kSpace = 57. kJ = 36. kK = 37. kQ = 16. kP = 25.
+kJump = 57. kSlash = 16. kBurst = 17. kInteract = 33.
+kQuit = 1. kCapture = 25.
 
 # ---- Int --------------------------------------------------------------------
 # a countdown that stops at zero

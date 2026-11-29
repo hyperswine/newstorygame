@@ -61,7 +61,8 @@ startY = 634.
 
 init flags =
   m0 = { px = startX, py = startY, vx = 0, vy = 0, face = 1, ground = True,
-         down = Nil, jumpFor = 0, edgeFor = 0, slash = 0, burst = 0, sCast = 0, bCast = 0,
+         down = Nil, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+         slash = 0, burst = 0, sCast = 0, bCast = 0,
          chain = 0, chainMs = 0, step = 1, aim = 1, health = maxHealth, invul = 0,
          lvl = 1, xp = 0, xpNext = Xp.first, slime = 0, coin = 0, herb = 0, gem = 0,
          mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0,
@@ -72,7 +73,8 @@ init flags =
 
 enter area x m =
   arrived = { m | area = area, px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
-                  jumpFor = 0, edgeFor = 0, slash = 0, burst = 0, sCast = 0, bCast = 0,
+                  jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+                  slash = 0, burst = 0, sCast = 0, bCast = 0,
                   chain = 0, chainMs = 0, step = 1, aim = m.face, health = maxHealth, invul = 0, mobs = Nil, loot = Nil, fx = Nil };
   case area of
       Lv.Railworks -> { arrived | mobs = railPack }

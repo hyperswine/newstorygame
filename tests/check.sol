@@ -22,11 +22,11 @@ testWindow u =
   first = G.shot "newstory" fifo 1 "start";
   _ = G.hold fifo 106 350;
   moved = G.shot "newstory" fifo 2 "moved";
-  _ = G.key fifo 18;
+  _ = G.key fifo 33;
   talking = G.shot "newstory" fifo 3 "iona-quest";
   _ = G.key fifo 57;
   jumped = G.shot "newstory" fifo 4 "jumped";
-  _ = G.key fifo 16;
+  _ = G.key fifo 1;
   _ = G.waitExit job 200;
   _ = C.check "the game did not respond to movement" (first != moved);
   _ = C.check "the game did not respond to the jump" (talking != jumped);
@@ -36,9 +36,9 @@ testWindow u =
   _ = G.shot "newstory" keys 1 "reopened";
   _ = G.hold keys 106 570;
   _ = G.hold keys 105 55;
-  _ = G.key keys 18;
+  _ = G.key keys 33;
   _ = G.shot "newstory" keys 2 "iona-reopened";
-  _ = G.key keys 16;
+  _ = G.key keys 1;
   _ = G.waitExit restarted 200;
   _ = C.check "Iona's first conversation ran again after reload" (milestones scratch == saved);
   C.report "evidence/results.json" (J.JObj [("passed",J.JBool True),("runner",J.JStr "Sol"),

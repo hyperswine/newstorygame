@@ -27,27 +27,28 @@ slashWind 3 = 132.
 slashWind _ = 105.
 slashCool 3 = 500.
 slashCool _ = 265.
+slashBuffer = 240.
 
 nextSlash m = if m.lvl >= 2 and m.chainMs > 0 and m.chain < 3 then m.chain + 1 else 1.
 burstWind = 380.
 burstCool = 1050.
+burstBuffer = 160.
 fallOut = 0 - 2000.
 
 # ---- what a key being down means ---------------------------------------------
 held m k = Pr.contains m.down k.
-left m = held m Pr.kLeft or held m Pr.kA.
-right m = held m Pr.kRight or held m Pr.kD.
-upKey m = held m Pr.kUp or held m Pr.kW.
-downKey m = held m Pr.kDown or held m Pr.kS.
-jumpButton k = k == Pr.kSpace or k == Pr.kUp or k == Pr.kW.
+left m = held m Pr.kLeft.
+right m = held m Pr.kRight.
+upKey m = held m Pr.kUp.
+downKey m = held m Pr.kDown.
 
 # ---- one frame -----------------------------------------------------------------
 tick : unsafe _ -> _ .
 tick m =
   casting = m.sCast > 0 or m.bCast > 0;
   face = if left m then 0 - 1 else (if right m then 1 else m.face);
-  startsSlash = held m Pr.kJ and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
-  startsBurst = m.lvl >= 3 and not startsSlash and held m Pr.kK and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
+  startsSlash = (held m Pr.kSlash or m.slashFor > 0) and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
+  startsBurst = m.lvl >= 3 and not startsSlash and (held m Pr.kBurst or m.burstFor > 0) and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
   step = if startsSlash then nextSlash m else m.step;
   aim = if startsSlash or startsBurst then face else m.aim;
   # a cast fires on the frame its wind-up runs out, then it is on cooldown
@@ -55,6 +56,8 @@ tick m =
   bursts = m.bCast > 0 and m.bCast - dt <= 0;
   m1 = { m | slash = if startsSlash then slashCool step else Pr.dec m.slash dt,
              burst = if startsBurst then burstCool else Pr.dec m.burst dt,
+             slashFor = if startsSlash then 0 else Pr.dec m.slashFor dt,
+             burstFor = if startsBurst then 0 else Pr.dec m.burstFor dt,
              sCast = Pr.dec (if startsSlash then slashWind step else m.sCast) dt,
              bCast = Pr.dec (if startsBurst then burstWind else m.bCast) dt,
              chain = if fires then step else m.chain,
@@ -80,7 +83,7 @@ tick m =
   m9 = { m8 | px = M.clamp leftEdge rightEdge m8.px };
   home = Lv.safeX m9.area;
   m10 = if m9.py < fallOut then { m9 | px = home, py = Lv.safeY, cam = home,
-                                    vx = 0, vy = 0, jumpFor = 0, edgeFor = 0, fx = Nil,
+                                    vx = 0, vy = 0, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0, fx = Nil,
                                     message = "Back at the checkpoint. Your progress is safe.",
                                     messageUntil = m9.ms + 4000 } else m9;
   landed = collide { m10 | ground = False };
@@ -127,12 +130,14 @@ nearExit m = L.find (fn e -> case e of Lv.Exit x _ _ _ ->
 
 interact m = case Q.near m of
     O.Some site -> Q.useSite m site
-  | O.None -> case nearExit m of
-      O.Some (Lv.Exit _ _ area arriveX) ->
-        if area != Lv.Pump or Q.canEnterPump m then (Md.enter area arriveX m, ["travel"])
-        else (Q.say (if m.quest != Md.Carrying then "Recover the relay before entering the pump."
-                     else "The machine is across a gap. Reach level 3 to learn Burst.") m, Nil)
-    | O.None -> (m, Nil).
+  | O.None -> (m, Nil).
+
+travel m = case nearExit m of
+    O.Some (Lv.Exit _ _ area arriveX) ->
+      if area != Lv.Pump or Q.canEnterPump m then (Md.enter area arriveX m, ["travel"])
+      else (Q.say (if m.quest != Md.Carrying then "Recover the relay before entering the pump."
+                   else "The machine is across a gap. Reach level 3 to learn Burst.") m, Nil)
+  | O.None -> (m, Nil).
 
 # ---- the fight --------------------------------------------------------------------
 slashFx m = { m | fx = Md.Slash (m.px + m.aim * 500) (m.py + 250) m.aim m.step 260 :: m.fx }.

@@ -23,12 +23,17 @@ qos build
 qos run
 ```
 
-Hold the arrow keys (or WASD) to walk, space (or up) to jump, up and down on a ladder
-to climb. Jump accepts a quick tap just before landing or just after leaving a ledge.
-**J** slashes, **K** fires Burst after level 3, **E** interacts, **P**
-captures a frame, and **Q** quits. Walk into loot to take it.
+Use Left and Right to walk, Up and Down to climb, and **Space** to jump.
+Press **Up** at a map exit to travel, or **F** to interact with people, objects,
+and the tram. **Esc** quits, and **P** captures a frame. Walk into loot to take it.
 
-Level 2 unlocks a three-hit Slash combo. Moss Hoppers crouch before they leap.
+**Q** slashes and **W** fires Burst after level 3. **E** and **R** are reserved
+for future attacks. Jump accepts a quick tap just before landing or just after
+leaving a ledge.
+
+Level 2 unlocks a three-hit Slash combo. Tap **Q** again as a hit lands, or hold
+it to keep swinging. The HUD tracks the combo and highlights the finisher.
+Moss Hoppers crouch before they leap.
 Rivet Beetles brace with their orange shield raised. Strike from behind or wait
 for their recovery. Learn Burst before entering the pump by fighting along the
 Railworks main path or inspecting the viaduct signal box. Take the lamp-marked
@@ -115,7 +120,8 @@ HUD and `mods/sfx` for the sounds. There is no copy of QOS's platform code here.
 - **The houses.** The prototype declared `createHouse` and never planted one; three
   stand behind the play plane here.
 
-See [docs/2026-11-23-PORT.md](docs/2026-11-23-PORT.md) for the port record.
+See the [port record](docs/2026-11-23-PORT.md) and the
+[first-adventure playtest note](docs/2026-11-30-PLAYTEST.md).
 
 ## Build tools
 
