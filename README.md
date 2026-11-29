@@ -1,8 +1,9 @@
 # New Story
 
-A 2.5D side-view platformer for FP-RISC on QOS: a chibi with a three-hit slash and a
-burst projectile, mobs that bob and drop loot, an XP curve, and a level of mounds,
-ramps, ladders, trees and drifting clouds. It is a port of the single-file three.js
+A 2.5D side-view RPG for FP-RISC on QOS. Start at Bellroot Station and talk to Iona
+about the stranded tram. Find its relay in the Overgrown Railworks, disable the
+maintenance machine at the Lantern Pump, open the return valve in the east gallery,
+and fit the relay to reopen the line. It is a port of the single-file three.js
 prototype `25d-platformer-prototype.html`, kept in the same shape: one model, one
 `update` per input, one `view` per frame.
 
@@ -12,8 +13,7 @@ prototype `25d-platformer-prototype.html`, kept in the same shape: one model, on
 
 Needs a QOS Portable SDK whose `std/game` has the `KeysUp` subscription (key releases,
 [docs/2026-11-23-KEY-RELEASE.md](https://github.com/hyperswine/fprisc/blob/main/docs/2026-11-23-KEY-RELEASE.md)),
-and `qos.toml` pins 0.4.0. Until that release exists, put a staged SDK's `bin/` first
-on `PATH`. Tested on macOS ARM64.
+and `qos.toml` pins 0.6.1. Tested on macOS ARM64.
 
 ```sh
 brew install hyperswine/tap/fprisc hyperswine/tap/qos-portable   # fprisc provides sol
@@ -24,10 +24,38 @@ qos run
 ```
 
 Hold the arrow keys (or WASD) to walk, space (or up) to jump, up and down on a ladder
-to climb. **J** slashes, **K** bursts, **P** captures a frame, **Q** quits. Walk into
-loot to take it.
+to climb. Jump accepts a quick tap just before landing or just after leaving a ledge.
+**J** slashes, **K** fires Burst after level 3, **E** interacts, **P**
+captures a frame, and **Q** quits. Walk into loot to take it.
+
+Level 2 unlocks a three-hit Slash combo. Moss Hoppers crouch before they leap.
+Rivet Beetles brace with their orange shield raised. Strike from behind or wait
+for their recovery. Learn Burst before entering the pump by fighting along the
+Railworks main path or inspecting the viaduct signal box. Take the lamp-marked
+brass ladder past the midpoint, then jump the break in the upper deck. You can
+also climb directly to the box from below. Fire across the pump gap when the
+core turns orange, and jump over any ground pulse it fires. When the machine
+is down, cross the gap and follow the east gallery to the return valve. Take
+the catwalk jump or the ladder below the valve, then return to the pump
+controls to fit the relay.
+Iona trades a wider Burst glove for two copper teeth. Milestones save to the QOS
+disk and a reopened adventure starts back at Bellroot.
+
+## Fresh playthrough
+
+From the game checkout after `qos build`, launch with a separate adventure disk.
+
+```sh
+playtest_dir=$(mktemp -d)
+qos run . --disk "$playtest_dir/newstory.disk"
+```
+
+Time the trip from Iona's first conversation to riding the restored tram back.
+Note where you paused to explore, missed a cue, or retried a fight or jump.
 
 ## Test
+
+The window harness needs a Sol toolchain with `sol/lib/fifo`.
 
 ```sh
 sol project.sol test
@@ -35,11 +63,12 @@ sol project.sol test
 
 Two legs. The headless leg (`tests/game.fpr`) builds with `fpr` and needs no window,
 GPU or SDK: it drives the real update through the real subscriptions and checks
-standing and walking, that a press moves and a release stops, the jump and the ladder,
+the walking route through all three maps and back, standing and walking, that a press moves and a release stops, the jump and the ladder,
 a slash taking a hit point, three slashes killing (with kill xp and a loot roll), the
 XP curve, respawning below the world, loot pickup, the scene's entities, and that the
-same seed builds the same level. The window leg builds the app with `qos build`, sends
-movement/jump/slash/quit to the running game, captures frames and checks they changed.
+same seed builds the same level. The window leg builds the app with `qos build`, drives movement and a jump,
+then starts Iona's quest and quits. It checks the save on a disposable QOS disk and
+reopens that disk to verify that talking to Iona again keeps the existing quest.
 Screenshots and `evidence/results.json` are retained.
 
 ## How it is put together
@@ -51,11 +80,17 @@ Screenshots and `evidence/results.json` are retained.
 | [src/game.fpr](src/game.fpr) | `init`, `update`, `subs` — the only place the model changes, the only place effects are asked for |
 | [src/model.fpr](src/model.fpr) | the model's shape and a new game's starting state |
 | [src/world.fpr](src/world.fpr) | one 16 ms frame: movement, ladders, collision, the fight, loot, effects |
+| [src/quest.fpr](src/quest.fpr) | Bellroot dialogue, interactions, and the tram restoration |
+| [src/enemy.fpr](src/enemy.fpr) | leap, brace and pump core states, plus contact damage |
+| [src/scenery.fpr](src/scenery.fpr) | Bellroot shelter, Railworks trestles, and the pump vault |
+| [src/progress.fpr](src/progress.fpr) | level thresholds and ability unlocks |
+| [src/save.fpr](src/save.fpr) | versioned adventure snapshot and validation |
 | [src/level.fpr](src/level.fpr) | the level as data: platforms, ramps, ladders, props, clouds |
 | [src/scene.fpr](src/scene.fpr) | `view`'s world: the `Scene` of `Ent`s the GLES walker draws |
 | [src/ui.fpr](src/ui.fpr) | `view`'s overlay: the HUD as a `scene2d` tree |
 | [src/newstory.fpr](src/newstory.fpr) | the program: view, the cue table, `Run.run` |
-| [models/ramp/ramp.fpr](models/ramp/ramp.fpr) | the two meshes the game carries (a ramp prism, a roof pyramid) |
+| [models/ramp/ramp.fpr](models/ramp/ramp.fpr) | ramp and roof meshes |
+| [models/gear/gear.fpr](models/gear/gear.fpr) | ready, wind-up, and strike poses for the sword |
 
 QOS supplies everything with a device: `mods/gamerun` opens the graphics session,
 turns its events into this game's messages, performs what `update` asks for (sound
@@ -73,9 +108,8 @@ HUD and `mods/sfx` for the sounds. There is no copy of QOS's platform code here.
 - **No shadows, no per-entity emissive, yaw only.** So a hit flashes the entity's
   colour toward white, the player's head sways instead of rolling, and props read as
   planted without cast shadows.
-- **Fog is fixed at 30–78 units** from the camera in the walker, so the camera sits 30
-  units out with a narrower lens: fog starts on the play plane and settles the trees
-  and clouds behind it into the sky.
+- **Fog is fixed at 30–78 units** from the camera in the walker. The camera sits
+  14 units out so the player and nearby ground are easier to read.
 - **Keyboard only.** The prototype's on-screen joystick and buttons are for touch; the
   QOS input drain is keys, wheel and pointer events, and this game subscribes to keys.
 - **The houses.** The prototype declared `createHouse` and never planted one; three

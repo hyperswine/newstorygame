@@ -1,0 +1,95 @@
+# Bellroot's repair job and the objects the player can interact with.
+L = use "std/list".
+M = use "std/math".
+O = use "std/option".
+Lv = use "level".
+Md = use "model".
+Xp = use "progress".
+
+near m = L.find (inReach m) (L.filter (visible m) (Lv.sites m.area)).
+
+inReach m (Lv.Site kind x top) =
+  M.abs (m.px - x) <= 1000 and
+    (atHeight m top or (kind == Lv.Mechanic and atHeight m Lv.stationDeckTop)).
+
+atHeight m top = M.abs (Md.feet m - top) <= 540.
+
+visible m (Lv.Site kind _ _) = case kind of
+    Lv.RelayCase -> m.quest == Md.Looking
+  | _ -> True.
+
+prompt m kind = case kind of
+    Lv.Mechanic -> "Talk to Iona"
+  | Lv.SignalBox -> if m.signalSeen then "Read the signal box" else "Inspect the signal box"
+  | Lv.RelayCase -> "Recover the tram relay"
+  | Lv.PumpControls -> if m.valveOpen and m.quest != Md.Restored then "Fit the tram relay" else "Inspect the pump controls"
+  | Lv.ReturnValve -> if m.valveOpen then "Check the return valve" else "Open the return valve"
+  | Lv.Tram -> if m.quest == Md.Restored then "Ride the tram" else "Inspect the tram stop".
+
+say message m = { m | message = message, messageUntil = m.ms + 6500 }.
+whereNext m = case m.quest of
+    Md.Unmet -> if m.area == Lv.Station then "Talk to Iona at Bellroot Station."
+                else "Head west to Bellroot Station and meet Iona."
+  | Md.Looking ->
+      if m.area == Lv.Station then "Travel east to the Railworks to recover the relay."
+      else if m.area == Lv.Railworks and not m.signalSeen then viaductHint m
+      else "Find the relay on the lower Railworks path."
+  | Md.Carrying -> if m.lvl < 3 then "Train to level 3 or inspect the viaduct signal box."
+                   else if m.valveOpen then "Return west to the pump controls and fit the relay."
+                   else if m.machineDown then "Cross the gap. Open the return valve on the catwalk to the east."
+                   else "Take the relay to the Lantern Pump. Use Burst when the machine winds up."
+  | Md.Restored -> if m.glove then "Tram running. Explore the Railworks or ride the line."
+                   else "Tram running. Visit Iona for a workshop upgrade.".
+
+viaductHint m =
+  if m.px >= Lv.viaductFoot - 3200 and m.px < Lv.signalX + 1300 then
+    if m.py > 2000 then
+      if m.px < 9000 then "Upper Viaduct. Jump the break in the track to reach the signal box."
+      else "Upper Viaduct. Inspect the amber signal box."
+    else "Relay ahead on the lower path. Climb a brass ladder for the optional signal box."
+  else "Find the relay on the lower Railworks path.".
+
+useSite m (Lv.Site kind _ _) = case kind of
+    Lv.Mechanic -> mechanic m
+  | Lv.SignalBox ->
+      if m.signalSeen then (say "The old signal held the line open during the flood." m, Nil)
+      else (award "Signal box: the flood shut the Lantern Pump. Discovery +24 XP." m { m | signalSeen = True } 24)
+  | Lv.RelayCase ->
+      award "Relay recovered. Take it to the Lantern Pump." m { m | quest = Md.Carrying } 50
+  | Lv.ReturnValve ->
+      if m.valveOpen then (say "Water is flowing through the return pipe." m, Nil)
+      else if not m.machineDown then (say "An interlock holds the valve while the machine runs." m, Nil)
+      else (say "Return valve open. Go back west and fit the relay at the pump."
+              { m | valveOpen = True }, ["pickup"])
+  | Lv.PumpControls ->
+      if m.quest == Md.Restored then (say "The Lantern Pump is running. The tram is ready." m, Nil)
+      else if m.quest != Md.Carrying then (say "The pump is missing its relay." m, Nil)
+      else if not m.machineDown then (say "The maintenance machine has locked the controls." m, Nil)
+      else if not m.valveOpen then (say "No return flow. Take either brass ladder in the east gallery to reach the valve." m, Nil)
+      else (say "The tram signal turns green. Take the tram back to Bellroot."
+                { m | quest = Md.Restored }, ["level"])
+  | Lv.Tram ->
+      if m.quest != Md.Restored then (say "Tram service suspended. Restore the Lantern Pump." m, Nil)
+      else (case m.area of
+        Lv.Station -> (say "Lantern Pump" (Md.enter Lv.Pump 6300 m), ["travel"])
+      | _ -> (say "Welcome back to Bellroot." (Md.enter Lv.Station 2600 m), ["travel"])).
+
+mechanic m = case m.quest of
+    Md.Unmet ->
+      award "Iona: Our tram is stranded. Bring the relay to the Lantern Pump."
+          m { m | quest = Md.Looking } 20
+  | _ ->
+      if m.teeth >= 2 and not m.glove then
+        (say "Iona: Copper teeth fit this glove. Burst now covers a wider area."
+             { m | teeth = m.teeth - 2, glove = True }, ["level"])
+      else if m.glove then (say "Iona: Try your glove on the upper Railworks path." m, Nil)
+      else if m.quest == Md.Restored then (say "Iona: First tram is home. Thank you. Bring me two copper teeth for a Burst glove." m, Nil)
+      else (say "Iona: The relay is on the lower path. The viaduct still has a working signal box." m, Nil).
+
+canEnterPump m = m.quest == Md.Restored or (m.quest == Md.Carrying and m.lvl >= 3).
+
+award line before changed amount =
+  advanced = Xp.gain changed amount;
+  if advanced.lvl > before.lvl then
+    (Xp.feedback before (say line advanced), ["pickup", "level"])
+  else (say line advanced, ["pickup"]).

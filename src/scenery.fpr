@@ -1,0 +1,97 @@
+# Area landmarks behind the play plane. Collision remains in level.fpr.
+Lv = use "level".
+
+box put es pos size (r, g, b) = put es "cube" pos 0 size (r, g, b, 1000).
+orb put es pos size (r, g, b) = put es "sphere" pos 0 size (r, g, b, 1000).
+
+decorate put m es = case m.area of
+    Lv.Station -> station put es
+  | Lv.Railworks -> railworks put es
+  | Lv.Pump -> pump put es m.valveOpen.
+
+station put es =
+  hills = orb put es (0 - 7600, 0 - 6900, 0 - 17000) (15400, 11900, 7600) (375, 560, 520);
+  ridge = orb put hills (11500, 0 - 10300, 0 - 23000) (22400, 15000, 9900) (462, 614, 620);
+  boards = box put ridge (0 - 3700, 480, 0 - 1900) (5350, 146, 2080) (486, 337, 240);
+  post1 = box put boards (0 - 5940, 1840, 0 - 1600) (183, 2610, 183) (363, 250, 202);
+  post2 = box put post1 (0 - 1510, 1840, 0 - 1600) (183, 2610, 183) (363, 250, 202);
+  roof = box put post2 (0 - 3700, 3140, 0 - 1890) (5140, 230, 2310) (225, 489, 488);
+  valance = box put roof (0 - 3700, 3000, 0 - 643) (5100, 182, 210) (935, 629, 306);
+  bench = box put valance (0 - 2030, 800, 0 - 1300) (1420, 154, 460) (576, 355, 229);
+  lamp put (lamp put bench (0 - 925) 400) 7000 400.
+
+railworks put es =
+  far = orb put es (0 - 12000, 0 - 8300, 0 - 22000) (22600, 13600, 9000) (345, 505, 460);
+  near = orb put far (14000, 0 - 10100, 0 - 17600) (21200, 15100, 7600) (332, 512, 430);
+  braces = trestles put near [0 - 19500, 0 - 7300, 1700, 9700, 14000, 18200];
+  approach = tracks put braces 5575 2200 5650;
+  signalDeck = tracks put approach 12000 2900 5950;
+  waterTower = box put signalDeck (0 - 4000, 4100, 0 - 5800) (3440, 1750, 2830) (434, 470, 368);
+  leg1 = box put waterTower (0 - 5430, 1820, 0 - 5800) (280, 3180, 1700) (357, 395, 339);
+  leg2 = box put leg1 (0 - 2650, 1820, 0 - 5800) (280, 3180, 1700) (357, 395, 339);
+  approachMarker = lamp put leg2 Lv.viaductFoot 400;
+  signalMarker = lamp put approachMarker (Lv.signalX + 1200) 2900;
+  checkpoint = lamp put signalMarker (Lv.safeX Lv.Railworks) 400;
+  lamp put (lamp put checkpoint (0 - 20400) 400) 15300 400.
+
+# Track ribs stop at each edge so the missing span reads as a jump.
+tracks put es x top width =
+  first = box put es (x, top + 50, 0 - 940) (width, 100, 144) (560, 454, 300);
+  far = box put first (x, top + 50, 0 - 1970) (width, 100, 144) (550, 431, 295);
+  ties put far (x + width / 2) top (x - width / 2 + 240).
+
+ties : _ -> _ -> (edge : Int) -> Int -> (x : Int | measure (edge - x)) -> _ .
+ties put es edge top x =
+  if x + 180 >= edge then es
+  else
+    rib = box put es (x, top + 31, 0 - 1470) (130, 62, 1300) (457, 375, 274);
+    ties put rib edge top (x + 530).
+
+trestles : _ -> _ -> (xs : List Int | measure xs) -> _ .
+trestles put es xs = case xs of
+    Nil -> es
+  | x :: more ->
+      base = box put es (x, 1500, 0 - 1850) (370, 2220, 1120) (425, 379, 292);
+      footing = box put base (x, 560, 0 - 1800) (820, 340, 1500) (502, 457, 331);
+      tie = box put footing (x, 2570, 0 - 1750) (1080, 365, 1570) (566, 481, 311);
+      trestles put tie more.
+
+pump put es open =
+  vault = box put es (100, 3500, 0 - 14700) (26200, 14200, 1560) (195, 249, 359);
+  b1 = tower put vault (0 - 8500);
+  b2 = tower put b1 (0 - 4460);
+  b3 = tower put b2 5150;
+  b4 = tower put b3 8800;
+  header = box put b4 (0, 5850, 0 - 6700) (19300, 340, 1200) (448, 345, 365);
+  pipe1 = box put header (0, 2630, 0 - 4220) (19300, 475, 765) (582, 376, 225);
+  pipe2 = box put pipe1 (0, 1900, 0 - 4710) (19300, 285, 620) (384, 336, 330);
+  fall = box put pipe2 (580, 1290, 0 - 5020) (530, 2340, 716) (717, 472, 265);
+  water = box put fall (630, 0 - 2440, 0 - 4100) (3900, 100, 10700) (185, 455, 565);
+  west = lamp put (lamp put water (0 - 3900) 400) 8050 400;
+  gallery put west open.
+
+gallery put es open =
+  back = box put es (16000, 3800, 0 - 14600) (18400, 12100, 1220) (207, 302, 378);
+  west = tower put back 11300;
+  east = tower put west 20500;
+  header = box put east (15800, 5100, 0 - 5000) (14700, 412, 710) (499, 431, 350);
+  riser = box put header (Lv.valveX, 2580, 0 - 3350) (523, 4540, 664) (545, 475, 359);
+  catwalk = tracks put riser 12300 1500 4650;
+  landing = tracks put catwalk Lv.valveX Lv.valveTop 5350;
+  trough = box put landing (16500, 605, 0 - 3860) (10950, 352, 2150) (260, 410, 468);
+  water = if open then (275, 855, 852) else (205, 355, 423);
+  channel = box put trough (16500, 798, 0 - 3860) (10650, 37, 1640) water;
+  window = orb put channel (Lv.valveX, 4350, 0 - 2930) (455, 610, 150) water;
+  lamp put (lamp put window Lv.galleryLadder 400) (Lv.valveX + 1180) Lv.valveTop.
+
+tower put es x =
+  base = box put es (x, 3500, 0 - 8240) (1680, 6950, 1820) (284, 337, 465);
+  shoulder = box put base (x, 5320, 0 - 7970) (2220, 448, 2100) (365, 398, 493);
+  plate = box put shoulder (x, 2510, 0 - 7180) (1050, 1920, 680) (361, 308, 348);
+  orb put plate (x, 2600, 0 - 6800) (395, 530, 285) (1000, 557, 288).
+
+lamp put es x y =
+  pole = box put es (x, y + 1010, 0 - 630) (138, 2000, 138) (298, 353, 405);
+  cage = box put pole (x, y + 1980, 0 - 630) (370, 378, 370) (408, 386, 315);
+  cap = box put cage (x, y + 2240, 0 - 630) (428, 170, 432) (287, 359, 428);
+  orb put cap (x, y + 1990, 0 - 430) (152, 162, 115) (1000, 749, 360).

@@ -17,38 +17,42 @@ Pr = use "prelude".
 M = use "std/math".
 Lv = use "level".
 Md = use "model".
+Q = use "quest".
+Scenery = use "scenery".
 
 # the walker's positional contract: 4 fields, then 5
 Gfx = Type (Scene statics dynamics lights camera
             | Ent mesh pos yaw scale color).
 
 # (sun position, sun colour), then (sky = clear and fog colour, ambient)
-lights = [((8000, 15000, 10000), (900, 840, 720)), ((420, 620, 780), (330, 360, 430))].
+lights Lv.Station = [((8000, 15000, 10000), (950, 880, 740)), ((545, 720, 800), (410, 425, 475))].
+lights Lv.Railworks = [((8000, 15000, 10000), (850, 880, 660)), ((390, 580, 565), (345, 415, 420))].
+lights Lv.Pump = [((1000, 12000, 11000), (865, 805, 705)), ((235, 255, 415), (355, 370, 530))].
 
-# The prototype's camera: 3.2 up, 20 out, looking slightly down, a 55 degree
-# lens.  24 units out with fov 0.80 rad frames the same slice of the level,
-# and puts the walker's fog band (30 to 78 units from the eye) just behind the
-# play plane, so the clouds and the far trees settle into the sky.
-camY = 2900.
-camZ = 22000.
-lookY = 1400.
-fov = 740.
+# Keep the play plane close enough to read the character's facing and
+# telegraphs. Aim above the feet to leave space for the upper routes.
+camY = 2600.
+camZ = 14000.
+lookY = 1500.
+fov = 700.
 
-cameraOf m = ((m.cam, camY, camZ), (m.cam, lookY, 0), fov).
+cameraOf m =
+  rise = M.clamp 0 950 ((Md.feet m - 400) / 3);
+  ((m.cam, camY + rise, camZ), (m.cam, lookY + rise, 0), fov).
 
 world m =
-  es0 = platEnts Lv.plats Nil;
-  es1 = rampEnts Lv.ramps es0;
-  es2 = ladderEnts Lv.ladders es1;
-  es3 = propEnts Lv.props es2;
-  es4 = houseEnts Lv.houses es3;
-  es5 = cloudEnts m Lv.clouds 0 es4;
-  es6 = leafEnts m Lv.leafCount 0 es5;
+  es0 = platEnts (Lv.platforms m.area) (Scenery.decorate ent m Nil);
+  es1 = rampEnts (Lv.slopes m.area) es0;
+  es2 = ladderEnts (Lv.climbs m.area) es1;
+  es3 = propEnts (Lv.plants m.area) es2;
+  es4 = houseEnts (Lv.buildings m.area) es3;
+  es5 = cloudEnts m (Lv.skies m.area) 0 es4;
+  es6 = leafEnts m (if m.area == Lv.Pump then 0 else Lv.leafCount) 0 es5;
   es7 = playerEnts m es6;
   es8 = mobEnts m m.mobs es7;
   es9 = lootEnts m m.loot es8;
   es10 = fxEnts m m.fx es9;
-  Scene Nil es10 lights (cameraOf m).
+  Scene Nil (siteEnts m (Lv.sites m.area) (exitEnts (Lv.exits m.area) es10)) (lights m.area) (cameraOf m).
 
 # ---- entity helpers ------------------------------------------------------------
 c4 : Int -> Int -> Int -> Int -> (Int, Int, Int, Int) .
@@ -61,37 +65,123 @@ ent : List Gfx -> String -> (Int, Int, Int) -> Int -> (Int, Int, Int) -> (Int, I
 ent es mesh pos yaw scale col = Ent mesh pos yaw scale col :: es.
 
 # ---- the ground ----------------------------------------------------------------
+# Paired lit columns share a silhouette at every traversable map exit.
+exitEnts : (xs : List Lv.Exit | measure xs) -> _ -> _ .
+exitEnts xs es = case xs of
+    Nil -> es
+  | Lv.Exit x _ _ _ :: more ->
+      left = ent es "cube" (x - 690, 1410, 80) 0 (153, 2000, 192) (opaque 275 525 545);
+      right = ent left "cube" (x + 690, 1410, 80) 0 (153, 2000, 192) (opaque 275 525 545);
+      beam = ent right "cube" (x, 2310, 88) 0 (1514, 224, 279) (opaque 252 411 461);
+      deck = ent beam "cube" (x, 429, 142) 0 (1625, 58, 955) (opaque 430 693 612);
+      lit = ent deck "cube" (x, 2310, 249) 0 (985, 96, 91) (opaque 975 801 404);
+      exitEnts more lit.
+
+siteEnts : _ -> (sites : List Lv.Site | measure sites) -> _ -> _ .
+siteEnts m sites es = case sites of
+    Nil -> es
+  | Lv.Site kind x top :: more ->
+      next = if Q.visible m (Lv.Site kind x top) then siteEnt m kind x top es else es;
+      siteEnts m more next.
+
+siteEnt m kind x y es = case kind of
+    Lv.Mechanic -> mechanicEnt x (if m.px > x then 1 else 0 - 1) es
+  | Lv.SignalBox -> fixture x y (opaque 740 425 170) (opaque 950 850 420) es
+  | Lv.RelayCase -> fixture x y (opaque 395 470 550) (opaque 475 950 900) es
+  | Lv.PumpControls -> fixture x y (opaque 480 625 745) (statusLight m) es
+  | Lv.ReturnValve -> valveEnt x y m.valveOpen es
+  | Lv.Tram ->
+      platform = ent es "cube" (x, y + 80, 0) 0 (1020, 160, 950) (opaque 355 436 510);
+      car = tramCar x y m.quest platform;
+      fixture x (y + 100) (opaque 450 565 645) (statusLight m) car.
+
+tramCar x y quest es =
+  track = ent es "cube" (x + 1250, y + 65, 0 - 2100) 0 (4760, 140, 2200) (opaque 330 404 415);
+  under = ent track "cube" (x + 1220, y + 262, 0 - 2050) 0 (2640, 308, 1470) (opaque 235 318 366);
+  base = ent under "cube" (x + 1220, y + 944, 0 - 2120) 0 (2580, 1190, 1430) (opaque 292 620 614);
+  roof = ent base "cube" (x + 1220, y + 1552, 0 - 2110) 0 (2900, 170, 1620) (opaque 256 365 427);
+  stripe = ent roof "cube" (x + 1220, y + 725, 0 - 1382) 0 (2590, 122, 43) (opaque 940 613 292);
+  glass = if quest == Md.Restored then opaque 586 837 879 else opaque 225 421 496;
+  w1 = ent stripe "cube" (x + 465, y + 1120, 0 - 1383) 0 (505, 396, 70) glass;
+  w2 = ent w1 "cube" (x + 1205, y + 1120, 0 - 1383) 0 (505, 396, 70) glass;
+  ent w2 "cube" (x + 1940, y + 1120, 0 - 1383) 0 (505, 396, 70) glass.
+
+valveEnt x y opened es =
+  metal = opaque 295 365 390;
+  enamel = if opened then opaque 330 865 680 else opaque 1000 600 218;
+  pedestal = ent es "cube" (x, y + 480, 0 - 350) 0 (470, 960, 475) metal;
+  back = ent pedestal "sphere" (x, y + 1060, 0 - 250) 0 (465, 465, 115) metal;
+  rim = ent back "sphere" (x, y + 1060, 0 - 165) 0 (405, 405, 80) enamel;
+  cross = ent rim "cube" (x, y + 1060, 0 - 56) 0 (811, 112, 120) metal;
+  spokes = ent cross "cube" (x, y + 1060, 0 - 56) 0 (112, 811, 120) metal;
+  ent spokes "sphere" (x, y + 1060, 25) 0 (129, 129, 99) enamel.
+
+statusLight m = if m.quest == Md.Restored then opaque 490 940 420 else opaque 950 440 200.
+
+fixture x y bodyColor lightColor es =
+  leg = ent es "cube" (x, y + 330, 100) 0 (240, 660, 285) (opaque 315 355 430);
+  caseBox = ent leg "cube" (x, y + 695, 100) 0 (630, 400, 400) bodyColor;
+  ent caseBox "sphere" (x, y + 775, 370) 0 (94, 94, 80) lightColor.
+
+# Iona works on the raised deck and turns to face the courier.
+mechanicEnt x face es =
+  a = (x, Lv.stationDeckTop, 0 - 475, face);
+  shade = opaque 175 248 310;
+  apron = opaque 459 355 629;
+  amber = opaque 920 540 240;
+  helmet = opaque 1000 833 517;
+  skin = opaque 935 682 510;
+  legs = part es a "cube" (0, 190, 0) (350, 333, 278) shade;
+  soles = part legs a "cube" (44, 65, 18) (415, 126, 330) shade;
+  coat = part soles a "sphere" (0, 483, 0) (295, 320, 226) amber;
+  belt = part coat a "cube" (0, 330, 30) (469, 102, 390) shade;
+  bib = part belt a "cube" (24, 538, 190) (250, 350, 98) apron;
+  head = part bib a "sphere" (0, 925, 0) (247, 259, 229) skin;
+  goggles = part head a "cube" (98, 948, 230) (184, 74, 67) shade;
+  brim = part goggles a "cube" (34, 1083, 0) (656, 105, 556) helmet;
+  crown = part brim a "sphere" (0, 1140, 0) (272, 190, 236) helmet;
+  ridge = part crown a "cube" (0, 1280, 38) (112, 73, 411) amber;
+  sleeve = part ridge a "sphere" (250, 482, 9) (130, 211, 131) amber;
+  grip = part sleeve a "sphere" (290, 316, 107) (85, 94, 97) skin;
+  caseBox = part grip a "cube" (350, 177, 132) (338, 250, 245) apron;
+  clasp = part caseBox a "cube" (359, 180, 268) (77, 80, 23) helmet;
+  handle = part clasp a "cube" (0 - 285, 638, 80) (69, 473, 91) shade;
+  fork = part handle a "cube" (0 - 285, 860, 83) (207, 80, 107) (opaque 690 755 820);
+  tip1 = part fork a "cube" (0 - 355, 924, 83) (65, 140, 107) (opaque 690 755 820);
+  part tip1 a "cube" (0 - 215, 924, 83) (65, 140, 107) (opaque 690 755 820).
+
 platEnts : (ps : List _ | measure ps) -> _ -> _ .
 platEnts ps es = case ps of
     Nil -> es
   | Lv.Plat x top w d h cr cg cb :: more ->
-      # the prototype's boxes have their base wherever it was given, which reads
-      # as a floating slab once there is no shadow under it; a ledge here drops
-      # to the ground instead, so the mounds read as mounds (tops are unchanged,
-      # and collision only ever uses the top)
-      floor = if top - h > Lv.groundTop then Lv.groundTop else top - h;
-      platEnts more (ent es "cube" (x, (top + floor) / 2, 0 - d / 2) 0 (w, top - floor, d) (opaque cr cg cb)).
+      cap = 116;
+      body = h - cap;
+      rock = ent es "cube" (x, top - cap - body / 2, 0 - d / 2) 0 (w, body, d) (opaque cr cg cb);
+      ledge = ent rock "cube" (x, top - cap / 2, 0 - d / 2) 0 (w, cap, d + 68)
+        (opaque (M.min 1000 (cr + 133)) (M.min 1000 (cg + 140)) (M.min 1000 (cb + 120)));
+      platEnts more ledge.
+
 
 rampEnts : (rs : List _ | measure rs) -> _ -> _ .
 rampEnts rs es = case rs of
     Nil -> es
   | Lv.Ramp x top w rise d cr cg cb :: more ->
-      rampEnts more (ent es "ramp" (x - w / 2, top - rise, 0 - d / 2) 0 (w, rise, d) (opaque cr cg cb)).
+      rampEnts more (ent es "ramp" (x - w / 2, top - rise, 0 - d / 2 - 2200) 0 (w, rise, d) (opaque cr cg cb)).
 
 # two rails and a rung every 300 milli, as the prototype hung them
 ladderEnts : (ls : List _ | measure ls) -> _ -> _ .
 ladderEnts ls es = case ls of
     Nil -> es
   | Lv.Ladder x bottom h :: more ->
-      es2 = ent es "cube" (x - 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 360 250 200);
-      es3 = ent es2 "cube" (x + 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 360 250 200);
+      es2 = ent es "cube" (x - 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 784 535 329);
+      es3 = ent es2 "cube" (x + 160, bottom + h / 2, 120) 0 (50, h, 50) (opaque 784 535 329);
       ladderEnts more (rungs es3 x bottom (h / 300) 0).
 
 # n rungs, one every 300 milli of the ladder's height
 rungs : _ -> _ -> _ -> (n : Int) -> (i : Int | measure (n - i)) -> _ .
 rungs es x bottom n i =
   if i >= n then es
-  else rungs (ent es "cube" (x, bottom + i * 300 + 150, 120) 0 (380, 40, 40) (opaque 360 250 200))
+  else rungs (ent es "cube" (x, bottom + i * 300 + 150, 120) 0 (380, 40, 40) (opaque 784 535 329))
              x bottom n (i + 1).
 
 # ---- the scenery ---------------------------------------------------------------
@@ -181,50 +271,107 @@ leafEnts m n i es =
     leafEnts m n (i + 1)
       (ent es "quad" (x, y, 0 - 2000) (i * 523 + m.ms / 3) (120, 80, 120) (c4 cr cg cb 800)).
 
-# ---- the player ---------------------------------------------------------------
-# The chibi: body, head, hair, two arms.  The prototype rolled the head and
-# arms about z; the walker has only yaw, so the head sways side to side and the
-# arms rise and fall instead.
-# The play plane: level geometry occupies z <= 0, everything that moves in
-# front of it, so a body is never swallowed by the box it stands on.
-actorZ = 300.
+# ---- actors -------------------------------------------------------------------
+# Every local form is rooted at its feet. Mirroring a local attachment
+# keeps the weapon, face, and cues on the same side of the model.
+actorZ = 360.
+
+part es (x, y, z, face) mesh (dx, dy, dz) scale color =
+  ent es mesh (x + face * dx, y + dy, z + dz) (if face > 0 then 0 else 3142) scale color.
 
 playerEnts m es =
-  s = m.scale;
-  wob = Pr.sinM (m.ms * 3) * 60 / 1000;
-  nod = Pr.sinM (m.ms * 2 + 900) * 20 / 1000;
-  body = ent es "sphere" (m.px, m.py + 280, actorZ) 0
-           (160 * s / 1000, 280 * s / 1000, 160 * s / 1000) (opaque 290 565 885);
-  head = ent body "sphere" (m.px + nod, m.py + 620, actorZ) 0
-           (240 * s / 1000, 240 * s / 1000, 240 * s / 1000) (opaque 1000 860 675);
-  hair = ent head "sphere" (m.px + nod, m.py + 700, actorZ) 0
-           (220 * s / 1000, 110 * s / 1000, 220 * s / 1000) (opaque 170 245 315);
-  armL = ent hair "cube" (m.px - 220, m.py + 380 + wob, actorZ) 0 (60, 200, 60) (opaque 1000 860 675);
-  ent armL "cube" (m.px + 220, m.py + 380 - wob, actorZ) 0 (60, 200, 60) (opaque 1000 860 675).
+  wind = m.sCast > 0;
+  swing = m.chainMs > 665;
+  aim = if wind or swing or m.bCast > 0 then m.aim else m.face;
+  anchor = (m.px, Md.feet m, actorZ + 155, aim);
+  stride = if m.ground and m.vx != 0 then Pr.sinM (m.ms * 17) * 83 / 1000 else 0;
+  shell = if m.invul > 0 and m.ms / 85 % 2 == 0 then opaque 1000 560 365 else opaque 110 610 665;
+  boot = opaque 170 225 305;
+  inner = opaque 210 350 435;
+  gold = opaque 995 655 250;
+  skin = opaque 970 760 590;
+  leg1 = part es anchor "cube" (0 - 120, 190 + M.max 0 stride, 0 - 55) (155, 310, 185) inner;
+  leg2 = part leg1 anchor "cube" (130, 190 + M.max 0 (0 - stride), 72) (159, 310, 190) inner;
+  shoe1 = part leg2 anchor "cube" (0 - 83, 82 + M.max 0 stride, 0 - 50) (238, 155, 225) boot;
+  shoe2 = part shoe1 anchor "cube" (166, 82 + M.max 0 (0 - stride), 79) (240, 155, 229) boot;
+  body = part shoe2 anchor "sphere" (0, 460, 0) (240, 310, 215) shell;
+  belt = part body anchor "cube" (0, 326, 45) (407, 112, 333) inner;
+  strap = part belt anchor "cube" (0 - 76, 510, 200) (84, 300, 86) gold;
+  neck = part strap anchor "sphere" (54, 689, 10) (247, 114, 207) gold;
+  head = part neck anchor "sphere" (62, 861, 0) (254, 264, 236) skin;
+  hair = part head anchor "sphere" (14, 990, 0 - 12) (254, 153, 240) (opaque 130 205 315);
+  visor = part hair anchor "cube" (205, 947, 66) (235, 85, 286) (opaque 130 205 315);
+  eye = part visor anchor "sphere" (153, 867, 208) (49, 40, 29) boot;
+  backArm = part eye anchor "sphere" (0 - 190, 481, 0 - 110) (112, 225, 126) shell;
+  fistX = if wind then 117 else if swing then 374 else 218;
+  fistY = if wind then 777 else if swing then 555 else 413;
+  frontArm = part backArm anchor "sphere" (fistX / 2 + 80, (fistY + 555) / 2, 174) (155, 163, 117) shell;
+  fist = part frontArm anchor "sphere" (fistX, fistY, 250) (110, 105, 112) skin;
+  guard = part fist anchor "cube" (fistX + 130, fistY + 4, 250) (70, 252, 154) gold;
+  blade = if wind then "blade-wind" else if swing then "blade-strike" else "blade-ready";
+  col = if wind then opaque 810 975 1000 else opaque 475 820 915;
+  armed = part guard anchor blade (fistX + 158, fistY + 7, 253) (653, 653, 653) col;
+  if m.bCast > 0 then
+    part armed anchor "sphere" (395, 660, 270) (160, 160, 125) (opaque 1000 460 920)
+  else armed.
 
-# ---- mobs, loot, effects -------------------------------------------------------
+# ---- enemy silhouettes ---------------------------------------------------------
 mobEnts : _ -> (ms : List _ | measure ms) -> _ -> _ .
 mobEnts m ms es = case ms of
     Nil -> es
   | mob :: more ->
-      a = if mob.hp > 0 then 1000 else M.max 0 (mob.dead * 1000 / 1200);
-      k = if mob.hp > 0 then 1000 else 500;
-      base = if mob.hp > 0 then Md.bobMob m mob else Md.bobMob m mob - 350;
-      # a hit flashes the whole body toward warm white for 220 ms
-      fl = if mob.flash > 0 then mob.flash * 1000 / 220 else 0;
-      br = M.max mob.cr fl;
-      bg = M.max mob.cg (fl * 550 / 1000);
-      bb = M.max mob.cb (fl * 150 / 1000);
-      tr = M.min 1000 (mob.cr + 150);
-      tg = M.min 1000 (mob.cg + 150);
-      tb = M.min 1000 (mob.cb + 150);
-      body = ent es "sphere" (mob.mx, base + 280, actorZ) 0
-               (280 * k / 1000, 280 * k / 1000, 280 * k / 1000) (c4 br bg bb a);
-      head = ent body "sphere" (mob.mx, base + 620, actorZ) 0
-               (220 * k / 1000, 220 * k / 1000, 220 * k / 1000) (c4 tr tg tb a);
-      eyeL = ent head "sphere" (mob.mx - 80, base + 660, actorZ + 160) 0 (40, 40, 40) (c4 135 135 135 a);
-      eyes = ent eyeL "sphere" (mob.mx + 80, base + 660, actorZ + 160) 0 (40, 40, 40) (c4 135 135 135 a);
-      mobEnts m more eyes.
+      alpha = if mob.hp > 0 then 1000 else M.max 0 (mob.dead * 1000 / 1200);
+      anchor = (mob.mx, mob.base + mob.lift, actorZ + 120, mob.facing);
+      tint = if mob.flash > 0 then c4 1000 790 575 alpha else c4 mob.cr mob.cg mob.cb alpha;
+      next = case mob.kind of
+          Md.Hopper -> hopperEnt anchor mob tint alpha es
+        | Md.Beetle -> beetleEnt anchor mob tint alpha es
+        | Md.Machine -> machineEnt anchor mob tint alpha es;
+      mobEnts m more next.
+
+hopperEnt anchor mob tint a es =
+  crouch = mob.pose == Md.Wind;
+  bodyY = if crouch then 266 else 350;
+  hind = part es anchor "sphere" (0 - 250, 174, 88) (252, 180, 245) (c4 205 460 250 a);
+  paw = part hind anchor "sphere" (271, 92, 110) (192, 94, 209) (c4 320 540 290 a);
+  body = part paw anchor "sphere" (0, bodyY, 0) (420, bodyY, 285) tint;
+  cheek = part body anchor "sphere" (234, bodyY + 90, 105) (285, 215, 268) tint;
+  eye = part cheek anchor "sphere" (350, bodyY + 162, 307) (79, 70, 52) (c4 89 170 132 a);
+  reed = part eye anchor "sphere" (0 - 68, bodyY + 270, 25) (113, 255, 98) (c4 390 690 295 a);
+  top = part reed anchor "sphere" (90, bodyY + 255, 71) (103, 195, 93) (c4 730 790 260 a);
+  if crouch and mob.hp > 0 then
+    part top anchor "sphere" (0, 950, 95) (105, 105, 72) (opaque 1000 735 270)
+  else top.
+
+beetleEnt anchor mob tint a es =
+  danger = mob.pose == Md.Wind and mob.hp > 0;
+  foot = c4 280 263 333 a;
+  t1 = part es anchor "cube" (0 - 336, 80, 205) (215, 154, 153) foot;
+  t2 = part t1 anchor "cube" (8, 76, 240) (205, 146, 158) foot;
+  t3 = part t2 anchor "cube" (338, 86, 220) (202, 164, 153) foot;
+  dome = part t3 anchor "sphere" (0 - 86, 376, 8) (537, 405, 342) tint;
+  rim = part dome anchor "cube" (0 - 74, 201, 46) (865, 157, 600) (c4 328 355 400 a);
+  snout = part rim anchor "cube" (349, 323, 95) (305, 320, 388) foot;
+  rivet = part snout anchor "sphere" (0 - 92, 510, 323) (99, 99, 76) (c4 1000 785 455 a);
+  eye = part rivet anchor "sphere" (433, 385, 284) (62, 57, 45) (c4 1000 757 365 a);
+  shield = if danger then c4 1000 595 207 a else c4 565 409 305 a;
+  part eye anchor "cube" (541, 291, 0) (115, 446, 459) shield.
+
+machineEnt anchor mob tint a es =
+  large = c4 249 350 498 a;
+  charge = mob.pose == Md.Wind and mob.hp > 0;
+  lamp = if charge then opaque 1000 530 211
+         else if mob.hp <= 0 then c4 255 309 404 a
+         else opaque 365 750 900;
+  skid = part es anchor "cube" (0, 150, 0) (1200, 300, 1020) large;
+  block = part skid anchor "cube" (0, 620, 0) (889, 860, 774) tint;
+  bands = part block anchor "cube" (0, 780, 80) (929, 195, 800) large;
+  cap = part bands anchor "sphere" (0 - 174, 1070, 0) (240, 210, 278) tint;
+  barrel = part cap anchor "cube" (467, 600, 10) (680, 318, 425) large;
+  nozzle = part barrel anchor "sphere" (781, 609, 37) (135, 220, 216) lamp;
+  bearing = part nozzle anchor "sphere" (0 - 5, 645, 431) (260, 260, 96) large;
+  core = part bearing anchor "sphere" (0 - 5, 645, 517) (if charge then (167, 167, 95) else (109, 109, 70)) lamp;
+  part core anchor "sphere" (0 - 174, 1265, 42) (93, 117, 105) lamp.
 
 # loot is a flat coin standing on edge, turning and bobbing
 lootEnts : _ -> (ls : List _ | measure ls) -> _ -> _ .
@@ -240,13 +387,25 @@ fxEnts m fs es = case fs of
   | f :: more -> fxEnts m more (fxEnt m f es).
 
 fxEnt m f es = case f of
-    Md.Slash x y life ->
-      ent es "arc" (x, y, actorZ + 80) (if m.face > 0 then 0 else 3142)
-        (650, 650, 650) (c4 0 1000 1000 (life * 1000 / 260))
+    Md.Slash x y face step life ->
+      size = if step == 3 then 1050 else 760;
+      tint = if step == 3 then c4 1000 745 310 (life * 1000 / 260)
+             else c4 390 900 1000 (life * 1000 / 260);
+      ent es "arc" (x, y, actorZ + 90) (if face > 0 then 0 else 3142)
+        (size, size, size) tint
   | Md.Burst x y face life ->
-      ent es "sphere" (x, y + 350, actorZ) 0 (150, 150, 150)
-        (c4 1000 400 1000 (M.min 1000 (life * 1000 / 1500)))
+      size = if m.glove then 245 else 170;
+      ent es "sphere" (x, y, actorZ) 0 (size * 2, size, size)
+        (c4 1000 510 965 (M.min 1000 (life * 1000 / 1500)))
   | Md.Impact x y life ->
       grow = 1000 + (300 - life) * 2200 / 300;
       ent es "sphere" (x, y, actorZ) 0 (220 * grow / 1000, 220 * grow / 1000, 220 * grow / 1000)
-        (c4 1000 1000 665 (life * 1000 / 300)).
+        (c4 1000 1000 665 (life * 1000 / 300))
+
+  | Md.GuardSpark x y life ->
+      size = 90 + (240 - life) * 260 / 240;
+      ent es "arc" (x, y, actorZ + 410) 0 (size, size, size)
+        (c4 1000 850 406 (life * 1000 / 240))
+  | Md.Pulse x y _ life ->
+      ent es "arc" (x, y, actorZ + 315) 0 (595, 595, 495)
+        (c4 1000 450 255 (M.min 950 life)).

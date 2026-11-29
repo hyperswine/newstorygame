@@ -13,21 +13,56 @@ O = use "std/option".
 Pr = use "prelude".
 Md = use "model".
 Wd = use "world".
+Q = use "quest".
+Sv = use "save".
 
 # A press, a release, and the frame clock.  Held keys are model state: `down`
 # is what the game believes the player is holding right now.
-Msg = Type (Down k | Up k | Tick).
+Msg = Type (Down k | Up k | Tick | Loaded result | Saved result).
 
-init flags = (Md.init flags, Game.none).
+init flags = ({ Md.init flags | loadPending = True }, Game.attempt (Game.readLatest Sv.slot) Loaded).
 
-# unsafe through world.tick: a kill levels up in world.lvlUp's loop
 update : unsafe _ -> _ -> _ .
-update (Down k) m | k == Pr.kQ = (m, Game.quit).
+update (Loaded result) m | m.loadPending =
+  base = { m | loadPending = False };
+  case result of
+      Ok text -> (case Sv.restore text base of
+          Ok restored -> (Q.say "Welcome back to Bellroot." { restored | saveEnabled = True }, Game.none)
+        | Err why -> (Q.say "Adventure save could not be read. Saving is disabled." base, Game.log why))
+    | Err "no such file" -> ({ base | saveEnabled = True }, Game.none)
+    | Err why -> (Q.say "Adventure storage unavailable." base, Game.log why).
+update (Loaded _) m = (m, Game.none).
+update (Saved result) m | m.savePending =
+  next = { m | savePending = False };
+  case result of
+      Ok _ -> writeIfNeeded next Nil
+    | Err why -> (Q.say "Progress could not be saved." { next | saveEnabled = False },
+                 Game.batch (Game.log why :: (if m.quitting then [Game.quit] else Nil))).
+update (Saved _) m = (m, Game.none).
+update (Down k) m | k == Pr.kQ = writeIfNeeded { m | quitting = True } Nil.
 update (Down k) m | k == Pr.kP = (m, Game.capture).
+update _ m | m.loadPending or m.quitting = (m, Game.none).
+update (Down k) m | k == Pr.kE =
+  if Pr.contains m.down k then (m, Game.none)
+  else case Wd.interact { m | down = k :: m.down } of
+      (next, cues) -> afterStep m next cues.
 update (Down k) m = if Pr.contains m.down k then (m, Game.none)
-                    else ({ m | down = k :: m.down }, Game.none).
+                    else ({ m | down = k :: m.down,
+                                jumpFor = if Wd.jumpButton k then Wd.jumpBuffer else m.jumpFor }, Game.none).
 update (Up k) m = ({ m | down = Pr.remove m.down k }, Game.none).
-update Tick m = case Wd.tick m of (m2, cues) -> (m2, Game.batch (cuesTo cues m2)).
+update Tick m = case Wd.tick m of (m2, cues) -> afterStep m m2 cues.
+
+afterStep before next cues =
+  writeIfNeeded { next | saveDirty = before.saveDirty or Sv.changed before next } (cuesTo cues next).
+
+# One append in flight. Changes while it runs are rolled into the next
+# snapshot. A quit waits for both the pending and latest snapshots.
+writeIfNeeded m commands =
+  if m.savePending then (m, Game.batch commands)
+  else if m.saveEnabled and m.saveDirty then
+    ({ m | savePending = True, saveDirty = False },
+      Game.batch (commands + [Game.attempt (Game.append Sv.slot (Sv.encode m)) Saved]))
+  else (m, Game.batch (commands + (if m.quitting then [Game.quit] else Nil))).
 
 # what a frame's cues are as the commands a runner performs, in order: the
 # variation is the clock, so a repeated cue is never the same tone twice

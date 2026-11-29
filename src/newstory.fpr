@@ -15,12 +15,13 @@ Game = use "std/game".
 Run = use "mods/gamerun".
 Sfx = use "mods/sfx".
 Ramp = use "../models/ramp/ramp".
+Gear = use "../models/gear/gear".
 Gm = use "game".
 Sn = use "scene".
 Ui = use "ui".
 
 models : List (String, String) .
-models = Ramp.meshes.
+models = Ramp.meshes + Gear.meshes.
 
 view m = Game.layers (Sn.world m) (Ui.ui m).
 
@@ -33,9 +34,16 @@ riff "hit" = Sfx.hit.
 riff "kill" = Sfx.kill.
 riff "pickup" = Sfx.pick.
 riff "level" = Sfx.victory.
+riff "travel" = Sfx.pick.
+riff "wind" = Sfx.shot.
+riff "lunge" = Sfx.attack.
+riff "pulse" = Sfx.shot.
+riff "guard" = Sfx.hit.
+riff "interrupt" = Sfx.pick.
+riff "hurt" = Sfx.hit.
 riff other = Sfx.pick.
 
 main =
   Run.run { name = "newstory", width = 960, height = 600, meshes = models,
-            frame = 160000, flags = 0, sound = cue, storage = False }
+            frame = 160000, flags = 0, sound = cue, storage = True }
           (Game.app Gm.init Gm.update Gm.subs view).

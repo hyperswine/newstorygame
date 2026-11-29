@@ -12,7 +12,7 @@ M = use "std/math".
 # (105 106 103 108 arrows, 57 space, 30 a 31 s 32 d 17 w, 36 j 37 k, 16 q)
 kLeft = 105. kRight = 106. kUp = 103. kDown = 108.
 kA = 30. kS = 31. kD = 32. kW = 17.
-kSpace = 57. kJ = 36. kK = 37. kQ = 16. kP = 25.
+kE = 18. kSpace = 57. kJ = 36. kK = 37. kQ = 16. kP = 25.
 
 # ---- Int --------------------------------------------------------------------
 # a countdown that stops at zero

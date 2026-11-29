@@ -6,9 +6,13 @@
 # and the seed every random draw comes from.
 
 Pr = use "prelude".
-L = use "std/list".
 M = use "std/math".
 Lv = use "level".
+Xp = use "progress".
+
+Quest = Type (Unmet | Looking | Carrying | Restored).
+Enemy = Type (Hopper | Beetle | Machine).
+Pose = Type (Ready | Wind | Active | Recover).
 
 # ---- mobs, loot, effects ------------------------------------------------------
 # A mob and a loot drop are RECORDS, not declared types: a record type in this
@@ -17,24 +21,22 @@ Lv = use "level".
 #
 #   mob  { mx, base, hp, kb, flash, dead, phase, cr, cg, cb }
 #   loot { lx, ly, kind, cr, cg, cb, life }
-#   model { px py vx vy face ground down slash burst sCast bCast scale
-#           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms }
+#   model { px py vx vy face ground down slash burst sCast bCast
+#           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms area }
 #
 # Slash and Impact sit where they happened; Burst travels.
-Fx = Type (Slash x y life | Burst x y face life | Impact x y life).
+Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life).
 
 # ---- the mobs ----------------------------------------------------------------
 mobHp0 = 3.
-mobColours = [(900, 300, 240), (610, 350, 715), (955, 610, 70), (205, 600, 860), (900, 495, 135)].
+enemy kind x base phase cr cg cb =
+  { kind = kind, mx = x, base = base, hp = (if kind == Machine then 6 else mobHp0),
+    kb = 0, flash = 0, dead = 0, cr = cr, cg = cg, cb = cb,
+    home = x, facing = 0 - 1, pose = Ready, timer = phase, lift = 0 }.
 
-# a mob standing on a surface, drawn in one of five colours by the seed
-newMob s x base =
-  (cr, cg, cb) = L.getWithDefault (900, 300, 240) (M.max 0 (s / 7 % 5)) mobColours;
-  { mx = x, base = base, hp = mobHp0, kb = 0, flash = 0, dead = 0,
-    phase = s % 6283, cr = cr, cg = cg, cb = cb }.
-
-# the wobble the prototype put on every mob: a display offset, not state
-bobMob m mob = mob.base + Pr.sinM (m.ms * 3 + mob.mx) * 100 / 1000.
+feetOffset = Lv.safeY - Lv.groundTop.
+feet m = m.py - feetOffset.
+maxHealth = 4.
 bobLoot m l = l.ly + Pr.sinM (m.ms * 4 + l.lx) * 80 / 1000.
 
 # the smallest hp among the live mobs (a fresh mob always has full hp, so a
@@ -51,7 +53,7 @@ hasDead ms = case ms of
   | mob :: more -> if mob.hp <= 0 then True else hasDead more.
 
 # ---- a new game ---------------------------------------------------------------
-# Four mobs scattered over the level, as the prototype's first frame had.
+# A new game starts on safe ground at Bellroot Station.
 startX = 0 - 12000.
 # standing on the ground platform (top 400, the collision height for a 280
 # radius body), not falling from the prototype's y = 0.35 start
@@ -59,16 +61,27 @@ startY = 634.
 
 init flags =
   m0 = { px = startX, py = startY, vx = 0, vy = 0, face = 1, ground = True,
-         down = Nil, slash = 0, burst = 0, sCast = 0, bCast = 0, scale = 1000,
-         lvl = 1, xp = 0, xpNext = xpFirst, slime = 0, coin = 0, herb = 0, gem = 0,
-         mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0 };
-  scatter 4 m0.
+         down = Nil, jumpFor = 0, edgeFor = 0, slash = 0, burst = 0, sCast = 0, bCast = 0,
+         chain = 0, chainMs = 0, step = 1, aim = 1, health = maxHealth, invul = 0,
+         lvl = 1, xp = 0, xpNext = Xp.first, slime = 0, coin = 0, herb = 0, gem = 0,
+         mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0,
+         area = Lv.Station, quest = Unmet, signalSeen = False, machineDown = False, valveOpen = False,
+         teeth = 0, glove = False, message = "", messageUntil = 0, levelUntil = 0,
+         loadPending = False, saveEnabled = False, savePending = False, saveDirty = False, quitting = False };
+  enter Lv.Station (Lv.safeX Lv.Station) m0.
 
-xpFirst = 40.
+enter area x m =
+  arrived = { m | area = area, px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
+                  jumpFor = 0, edgeFor = 0, slash = 0, burst = 0, sCast = 0, bCast = 0,
+                  chain = 0, chainMs = 0, step = 1, aim = m.face, health = maxHealth, invul = 0, mobs = Nil, loot = Nil, fx = Nil };
+  case area of
+      Lv.Railworks -> { arrived | mobs = railPack }
+    | Lv.Pump -> if m.machineDown then arrived else { arrived | mobs = pumpPack }
+    | _ -> arrived.
 
-scatter : (n : Int | measure n) -> _ -> _ .
-scatter n m | n <= 0 = m.
-scatter n m =
-  s = Pr.rnd m.seed;
-  m2 = { m | seed = s, mobs = newMob s ((0 - 20000) + s % 40000) 400 :: m.mobs };
-  scatter (n - 1) m2.
+railPack = [enemy Hopper (0 - 18100) 400 0 390 780 300,
+            enemy Hopper (0 - 12300) 400 300 570 770 320,
+            enemy Beetle (0 - 4200) 400 600 760 415 210,
+            enemy Beetle 6300 400 900 840 550 230].
+
+pumpPack = [enemy Machine 3900 400 700 620 580 800].

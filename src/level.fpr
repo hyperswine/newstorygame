@@ -30,8 +30,10 @@ ramps = [Ramp (0 - 10000) 900 4000 800 2500 300 500 355,
          Ramp 15000 2600 3000 600 2000 480 425 300].
 
 Ladder = Type (Ladder x bottom height).
+viaductFoot = 6000.
+signalX = 11900.
 ladders = [Ladder (0 - 10000) 400 1400,
-           Ladder 6000 600 1800,
+           Ladder viaductFoot groundTop 1800,
            Ladder 14000 1800 1200,
            Ladder (0 - 19000) 1500 1500].
 
@@ -72,3 +74,64 @@ clouds = [Cloud (0 - 8000) 6500 (0 - 6000) 320,
 # leaves: a fixed count, each with its own phase, so the fall is footage
 # and not state (x drift and y fall are functions of the clock)
 leafCount = 18.
+
+# One map supplies both collision and authored scenery to the normal game.
+Area = Type (Station | Railworks | Pump).
+name Station = "Bellroot Station".
+name Railworks = "Overgrown Railworks".
+name Pump = "The Lantern Pump".
+
+bounds Station = (0 - 9000, 9000).
+bounds Railworks = (0 - 24000, 24000).
+bounds Pump = (0 - 9000, 22100).
+
+safeX Station = 0 - 6000.
+safeX Railworks = 0 - 8600.
+safeX Pump = 0 - 6500.
+safeY = 634.
+
+stationDeckTop = 1550.
+
+galleryLadder = 11600.
+valveX = 18000.
+valveTop = 2600.
+
+platforms Station = [Plat 0 400 20000 16000 6000 350 388 320,
+                    Plat (0 - 4700) stationDeckTop 3600 2600 650 540 405 270].
+platforms Railworks = plats.
+platforms Pump = [Plat (0 - 5200) 400 8800 14000 6000 267 366 380,
+                  Plat 12400 400 20800 14000 6000 291 380 395,
+                  Plat 12300 1500 4800 2700 460 485 435 327,
+                  Plat valveX valveTop 5500 2700 510 445 464 427].
+slopes Railworks = ramps.
+slopes _ = Nil.
+climbs Station = [Ladder (0 - 4900) 400 1150].
+climbs Railworks = Ladder signalX groundTop 2500 :: ladders.
+climbs Pump = [Ladder galleryLadder groundTop 1100,
+               Ladder valveX groundTop (valveTop - groundTop)].
+
+plants Station = [Prop 0 (0 - 7200) (0 - 2500) 140 220 95,
+                  Prop 1 6600 (0 - 2500) 85 220 125,
+                  Prop 2 4200 (0 - 1600) 95 175 92].
+plants Railworks = props.
+plants Pump = [Prop 3 (0 - 7200) (0 - 1800) 435 500 550,
+               Prop 3 7200 (0 - 2200) 405 475 550].
+buildings Station = [House (0 - 5800) (0 - 1500), House 1000 (0 - 2400)].
+buildings Railworks = houses.
+buildings Pump = Nil.
+skies Pump = Nil.
+skies _ = clouds.
+
+Exit = Type (Exit x label target arriveX).
+exits Station = [Exit 8200 "Railworks" Railworks (0 - 21700)].
+exits Railworks = [Exit (0 - 23100) "Bellroot Station" Station 6800,
+                   Exit 23100 "Lantern Pump" Pump (0 - 6800)].
+exits Pump = [Exit (0 - 8200) "Railworks" Railworks 21700].
+
+# Interactions use the same anchor for their drawing and proximity check.
+SiteKind = Type (Mechanic | SignalBox | RelayCase | PumpControls | ReturnValve | Tram).
+Site = Type (Site kind x top).
+sites Station = [Site Mechanic (0 - 3600) 400, Site Tram 3800 400].
+sites Railworks = [Site SignalBox signalX 2900, Site RelayCase 15700 400].
+sites Pump = [Site PumpControls 5100 400, Site Tram 7300 400,
+              Site ReturnValve valveX valveTop].

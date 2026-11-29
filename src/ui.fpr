@@ -12,6 +12,13 @@
 Pr = use "prelude".
 M = use "std/math".
 Md = use "model".
+L = use "std/list".
+Lv = use "level".
+Wd = use "world".
+Q = use "quest".
+En = use "enemy".
+Xp = use "progress".
+O = use "std/option".
 S2 = use "mods/scene2d".
 
 Box = S2.Box.
@@ -35,13 +42,14 @@ Ellip = S2.Ellip.
 uiW = 960.
 uiH = 600.
 
-ink = (235, 240, 245).
-dim = (150, 158, 170).
-panel = (24, 26, 34).
-edge = (70, 76, 92).
-track = (52, 56, 68).
-accent = (74, 144, 226).
-accentSoft = (126, 200, 255).
+# scene2d forwards colours to the 3D walker in milli units.
+ink = (950, 973, 1000).
+dim = (700, 767, 840).
+panel = (85, 103, 144).
+edge = (285, 345, 425).
+track = (164, 195, 254).
+accent = (355, 650, 920).
+accentSoft = (620, 850, 1000).
 
 # the value the runner draws over the world: entities and the camera distance
 ui m =
@@ -50,21 +58,51 @@ ui m =
 
 tree m =
   Box [Col, W uiW, H uiH, Pad 16, Gap 6]
-      [title, grow, hud m].
+      [title m, objective m, grow, unlock m, status m, interactionPrompt m, hud m].
 
 grow = Box [Grow] Nil.
 
-title =
+title m =
   Box [Row, Gap 8, Mid]
-      [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] "NEW STORY"],
-       Lbl [Fs 11, Fg dim] "arrows or WASD move / space jumps / J slash / K burst / P shot / Q quit"].
+      [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] (Lv.name m.area)],
+       Box [Row, Pad 5, Round 9, Bg panel]
+           [Lbl [Fs 11, Fg dim] (if m.lvl >= 3 then "WASD / Space jump / J slash / K burst / E interact"
+                            else "WASD / Space jump / J slash / E interact")]].
+
+objective m = badge [Row, Pad 6, Round 7, Bg panel]
+  (if machineCharging m then (1000, 756, 455) else dim) (objectiveText m).
+
+machineCharging m = m.area == Lv.Pump and L.any (fn mob -> mob.hp > 0 and mob.pose == Md.Wind) m.mobs.
+objectiveText m = if machineCharging m then "Core charging! Interrupt with K Burst."
+  else if m.area == Lv.Pump and not m.machineDown then
+    if L.any (fn mob -> M.abs (mob.mx - m.px) < En.reach Md.Machine) m.mobs
+    then "Core sealed. Dodge the ground pulse and watch for the orange lamp."
+    else "Approach the gap. Watch for the orange lamp and use K Burst."
+  else Q.whereNext m.
+
+unlock m = if m.levelUntil > m.ms then
+  badge [Row, Center, Pad 6, Bg panel] accentSoft (Xp.unlockText m.lvl)
+  else Box [H 0] Nil.
+
+status m = if m.loadPending then badge [Row, Center, Pad 6, Bg panel] dim "Loading adventure..."
+  else if m.messageUntil > m.ms then badge [Row, Center, Pad 10, Bg panel] ink m.message
+  else Box [H 26] Nil.
+
+interactionPrompt m = case Q.near m of
+    O.Some (Lv.Site kind _ _) -> badge [Row, Center, Pad 5, Bg panel] ink ("E  " + Q.prompt m kind)
+  | O.None -> case Wd.nearExit m of
+      O.None -> Box [H 24] Nil
+    | O.Some (Lv.Exit _ label _ _) -> badge [Row, Center, Pad 5, Bg panel] ink "E  Travel to {label}".
+
+badge style colour text = Box style [Lbl [Fs 14, Fg colour] text].
 
 hud m =
   Box [Row, Center] [panelFor m].
 
 panelFor m =
   Box [Row, Pad 12, Round 12, Bg panel, Bord edge, Gap 16, Mid]
-      [level m, xpBar m, inventory m].
+      [level m, chip (if m.health == 1 then (1000, 570, 420) else ink) "HP {m.health}/{Md.maxHealth}",
+       xpBar m, inventory m].
 
 level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "{m.lvl}"].
 
@@ -72,17 +110,15 @@ level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "
 # accent colour, the rest in the track colour.  scene2d places children along
 # an axis and has no absolute overlay, so a bar is a row of two widths.
 xpBar m =
-  fill = M.clamp 0 220 (220 * m.xp / m.xpNext);
+  fill = if m.lvl == 3 then 220 else M.clamp 0 220 (220 * m.xp / m.xpNext);
   Box [Row, Gap 0, Bord edge, Round 6]
       [Box [W fill, H 12, Bg accent, Round 6] Nil,
        Box [W (220 - fill), H 12, Bg track, Round 6] Nil].
 
 inventory m =
   Box [Row, Gap 10, Mid]
-      [Lbl [Fs 11, Fg dim] "XP {m.xp}/{m.xpNext}",
-       chip accentSoft "slime {m.slime}",
-       chip accentSoft "coin {m.coin}",
-       chip accentSoft "herb {m.herb}",
-       chip accentSoft "gem {m.gem}"].
+      [Lbl [Fs 11, Fg dim] (if m.lvl == 3 then "MAX" else "XP {m.xp}/{m.xpNext}"),
+       chip accentSoft "Copper teeth {m.teeth}",
+       chip accentSoft (if m.glove then "Burst glove" else if m.lvl == 3 then "Burst ready" else "Burst at LV 3")].
 
 chip col s = Box [Row, Pad 5, Round 9, Bg track, Mid] [Lbl [Fs 11, Fg col] s].

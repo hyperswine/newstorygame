@@ -11,11 +11,13 @@ unsafe program.
 
 Game = use "std/game".
 Pr = use "../src/prelude".
+Sv = use "../src/save".
 M = use "std/math".
 Md = use "../src/model".
 Wd = use "../src/world".
 Gm = use "../src/game".
 Sn = use "../src/scene".
+Lv = use "../src/level".
 
 a = Game.app Gm.init Gm.update Gm.subs unframed.
 unframed m = m.
@@ -28,8 +30,105 @@ frames : (n : Int | measure n) -> a -> a .
 frames n m = if n <= 0 then m else
   frames (n - 1) (case Game.step a (Game.Elapsed Wd.dt) m of (m2, es) -> m2).
 
+walk m k n = release (frames n (press m k)) k.
+
 # one frame, keeping the effects it asked for
 frame m = case Game.step a (Game.Elapsed Wd.dt) m of (m2, es) -> (m2, es).
+
+interact m = release (press m Pr.kE) Pr.kE.
+
+# Move right while making a single jump.
+jumpRight m n = release (walk (press m Pr.kSpace) Pr.kRight n) Pr.kSpace.
+
+checkTrip home boot =
+  stalled = interact (walk home Pr.kRight 111);
+  _ = checkClass "the tram is suspended until the pump is restored" (stalled.area == Lv.Station);
+  (first, effects) = Game.step a (Game.Key Pr.kE) (walk home Pr.kRight 27);
+  _ = checkClass "Iona starts the repair and asks to save it" (first.quest == Md.Looking and first.xp == 20 and first.savePending);
+  _ = checkClass "Iona's first save contains the repair job" (savedText effects == Sv.encode first);
+  underDeck = walk home Pr.kRight 27;
+  toDeck = frames 47 (release (frames 8 (press underDeck Pr.kSpace)) Pr.kSpace);
+  onDeck = interact toDeck;
+  _ = checkClass "Iona can also be reached from the raised work deck"
+      (toDeck.py == Lv.stationDeckTop + Md.feetOffset and onDeck.quest == Md.Looking);
+  firstOpen = release first Pr.kE;
+  rail = interact (walk firstOpen Pr.kRight 134);
+  firstEnemy = walk (walk rail Pr.kRight 32) Pr.kJ 64;
+  secondEnemy = walk (walk firstEnemy Pr.kRight 66) Pr.kJ 64;
+  mainRelay = interact (walk secondEnemy Pr.kRight 327);
+  _ = checkClass "two main-path fights and the relay also teach Burst" (mainRelay.quest == Md.Carrying and
+      mainRelay.lvl == 3 and not mainRelay.signalSeen);
+  approach = walk rail Pr.kRight 315;
+  deck = walk approach Pr.kUp 38;
+  lip = walk deck Pr.kRight 23;
+  takeoff = release (frames 8 (press (press lip Pr.kRight) Pr.kSpace)) Pr.kSpace;
+  over = frames 16 (release (frames 35 takeoff) Pr.kRight);
+  upper = interact over;
+  _ = checkClass "the approach ladder reaches the upper viaduct" (deck.py > 2200);
+  _ = checkClass "the upper viaduct reaches the signal over the break in the track"
+      (upper.signalSeen and upper.py > 2900 and upper.lvl == 2);
+  atLadder = walk rail Pr.kRight 382;
+  signal = interact (walk atLadder Pr.kUp 48);
+  _ = checkClass "the upper signal box is reached by walking and climbing" (signal.py > 2600 and signal.signalSeen and signal.lvl == 2);
+  repeated = interact signal;
+  _ = checkClass "the signal box pays only once" (repeated.xp == signal.xp);
+  relay = interact (frames 48 (walk signal Pr.kRight 43));
+  _ = checkClass "the relay and discovery teach Burst without grinding" (relay.quest == Md.Carrying and relay.lvl == 3);
+  pump = interact (walk relay Pr.kRight 84);
+  _ = checkClass "the learned Burst lets the player enter the pump" (pump.area == Lv.Pump and not pump.machineDown);
+  locked = interact { pump | px = 5100 };
+  _ = checkClass "the pump cannot be repaired while its machine still runs" (locked.quest == Md.Carrying);
+  approached = walk pump Pr.kRight 29;
+  fought = walk approached Pr.kK 550;
+  _ = checkClass "Burst damages and disables the machine from across the gap" (fought.machineDown and fought.px < 0);
+  nearGap = walk (frames 28 fought) Pr.kRight 36;
+  crossed = frames 44 (jumpRight nearGap 47);
+  console = interact (walk crossed Pr.kRight 23);
+  _ = checkClass "the pump needs return flow before it can take the relay" (console.quest == Md.Carrying and not console.valveOpen);
+  baseValve = walk console Pr.kRight 146;
+  directValve = interact (walk baseValve Pr.kUp 45);
+  _ = checkClass "the lower service passage leads to the valve by ladder" (directValve.valveOpen);
+  gallery = walk console Pr.kRight 74;
+  climbed = frames 18 (walk gallery Pr.kUp 25);
+  lip2 = walk climbed Pr.kRight 30;
+  hop = release (frames 8 (press (press lip2 Pr.kRight) Pr.kSpace)) Pr.kSpace;
+  landing = frames 16 (release (frames 35 hop) Pr.kRight);
+  opened = interact landing;
+  _ = checkClass "the catwalk jump reaches the return valve" (opened.py > 2600 and opened.valveOpen and opened.quest == Md.Carrying);
+  (midway, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode opened))) boot;
+  _ = checkClass "the open valve survives a mid-repair reload" (midway.valveOpen and midway.machineDown and midway.quest == Md.Carrying);
+  controls = interact (frames 35 (walk opened Pr.kLeft 147));
+  _ = checkClass "returning to fit the relay restores the line" (controls.quest == Md.Restored);
+  arrived = interact (walk controls Pr.kRight 26);
+  _ = checkClass "the restored tram returns the player to Bellroot" (arrived.area == Lv.Station and arrived.px == 2600);
+  _ = checkClass "a mid-trip save queues the newest milestones" (arrived.savePending and arrived.saveDirty);
+  (flushed, pending) = Game.apply a (Gm.Saved (Ok "")) arrived;
+  (quitPending, early) = Game.step a (Game.Key Pr.kQ) flushed;
+  (_, readyQuit) = Game.apply a (Gm.Saved (Ok "")) quitPending;
+  _ = checkClass "quitting waits for the newest snapshot to finish" (not (hasQuit early) and hasQuit readyQuit);
+  snapshot = savedText pending;
+  _ = checkClass "the queued save has the restored route" (flushed.savePending and snapshot == Sv.encode arrived);
+  (restored, _) = Game.apply a (Gm.Loaded (Ok snapshot)) boot;
+  _ = checkClass "a fresh session restores the level, signal and completed quest" (restored.area == Lv.Station and
+      restored.lvl == 3 and restored.signalSeen and restored.machineDown and restored.valveOpen and restored.quest == Md.Restored);
+  old = "\{\"version\":1,\"level\":3,\"xp\":0,\"quest\":3,\"signal\":true,\"machine\":true,\"teeth\":0,\"glove\":true}";
+  (legacy, _) = Game.apply a (Gm.Loaded (Ok old)) boot;
+  _ = checkClass "a prior save retains its restored route and workshop upgrade" (legacy.valveOpen and legacy.quest == Md.Restored and legacy.glove);
+  shop = interact { restored | px = 0 - 3600, teeth = 2 };
+  _ = checkClass "Iona exchanges two copper teeth for the glove" (shop.teeth == 0 and shop.glove);
+  (reloadShop, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode shop))) boot;
+  _ = checkClass "the workshop upgrade survives loading" (reloadShop.glove and reloadShop.teeth == 0);
+  Unit.
+
+hasQuit es = case es of
+    Nil -> False
+  | Game.EQuit :: _ -> True
+  | _ :: more -> hasQuit more.
+
+savedText es = case es of
+    Nil -> ""
+  | Game.ETask (Game.Append _ text) _ :: _ -> text
+  | _ :: more -> savedText more.
 
 # ---- small readers ---------------------------------------------------------------
 count : (xs : List b | measure xs) -> Int .
@@ -38,6 +137,10 @@ count xs = case xs of Nil -> 0 | x :: more -> 1 + count more.
 sumHp ms = case ms of
     Nil -> 0
   | mob :: more -> M.max 0 mob.hp + sumHp more.
+
+force ms = case ms of
+    Nil -> 0
+  | mob :: _ -> M.abs mob.kb.
 
 lootKinds ls = case ls of
     Nil -> Nil
@@ -55,17 +158,33 @@ checkClass label ok = if ok then print "ok {label}" else print "FAIL {label}".
 # already taken (a hit knocks it out of reach, so the test puts it back)
 frontMob m =
   hp = Md.minLiveHp m.mobs 3;
-  { m | mobs = [{ mx = m.px + 750, base = 400, hp = hp, kb = 0, flash = 0, dead = 0,
-                  phase = 0, cr = 610, cg = 350, cb = 715 }] }.
+  { m | mobs = [{ (Md.enemy Md.Hopper (m.px + 750) 400 3000 610 350 715) | hp = hp }] }.
 
-# cast until the slash has landed (12 frames is the 160 ms wind-up and a margin)
-castUntilHit m = castGo 12 m Nil.
+# Wait through cooldown and wind-up, keeping the first contact event.
+castUntilHit m = castGo 45 m Nil.
 castGo n m acc = if n <= 0 then (m, acc) else
   case frame m of (m2, es) ->
-    if hasSound "hit" es then (m2, acc + es) else castGo (n - 1) m2 (acc + es).
+    if hasSound "hit" es or hasSound "kill" es then (m2, acc + es) else castGo (n - 1) m2 (acc + es).
 
 main =
-  (m0, c0) = Gm.init 0;
+  (boot, c0) = Gm.init 0;
+  (home, _) = Game.apply a (Gm.Loaded (Err "no such file")) boot;
+  _ = checkClass "a new game begins in Bellroot" (home.area == Lv.Station and count home.mobs == 0);
+  _ = checkTrip home boot;
+  rails = press (walk home Pr.kRight 160) Pr.kE;
+  _ = checkClass "town exit arrives in the Railworks" (rails.area == Lv.Railworks and rails.px == 0 - 21700);
+  held = press { rails | px = 0 - 23100 } Pr.kE;
+  _ = checkClass "held interact does not immediately traverse again" (held.area == Lv.Railworks);
+  locked = press (walk (release rails Pr.kE) Pr.kRight 509) Pr.kE;
+  _ = checkClass "the pump gate requires the relay and Burst" (locked.area == Lv.Railworks);
+  pump = press { (release locked Pr.kE) | quest = Md.Carrying, lvl = 3, xpNext = 1 } Pr.kE;
+  _ = checkClass "Railworks exit arrives at the Lantern Pump" (pump.area == Lv.Pump and pump.px == 0 - 6800);
+  back = press (walk (release pump Pr.kE) Pr.kLeft 16) Pr.kE;
+  town = press (walk (release back Pr.kE) Pr.kLeft 509) Pr.kE;
+  _ = checkClass "both walking exits work in reverse" (back.area == Lv.Railworks and town.area == Lv.Station);
+  rescued = frames 1 { pump | py = 0 - 3000 };
+  _ = checkClass "a fall keeps the player on the current map" (rescued.area == Lv.Pump and rescued.px == Lv.safeX Lv.Pump);
+  m0 = Md.enter Lv.Railworks Md.startX home;
   # ---- a new game stands on the ground, with mobs to fight ----
   _ = checkClass "starts standing on the ground" (m0.ground and m0.py == 634);
   _ = checkClass "starts with four mobs" (count m0.mobs == 4 and sumHp m0.mobs == 12);
@@ -86,6 +205,17 @@ main =
   _ = checkClass "space leaves the ground" (j1.vy > 0 and j1.py > flat.py and not j1.ground);
   jn = frames 60 (release j1 Pr.kSpace);
   _ = checkClass "gravity brings it back down" (jn.ground and jn.py == flat.py);
+  heldJump = frames 90 j1;
+  _ = checkClass "holding jump does not bounce after landing" heldJump.ground;
+  falling = { flat | py = Lv.safeY + 500, vy = 0 - 4800, ground = False, edgeFor = 0 };
+  buffered = frames 10 (release (press falling Pr.kSpace) Pr.kSpace);
+  _ = checkClass "a jump tapped just before landing is buffered" (buffered.vy > 0 and not buffered.ground);
+  edge = Md.enter Lv.Pump (0 - 590) home;
+  offEdge = walk edge Pr.kRight 2;
+  graceJump = frames 1 (press offEdge Pr.kSpace);
+  _ = checkClass "a jump just off the pump ledge still takes off" (not offEdge.ground and graceJump.vy > 0);
+  missed = frames 1 (press (frames 8 offEdge) Pr.kSpace);
+  _ = checkClass "the grace period does not allow a midair jump" (missed.vy < 0);
   # ---- a ladder ----
   lad = { s40 | px = 0 - 10000, py = 900 };
   l1 = frames 5 (press lad Pr.kUp);
@@ -99,15 +229,30 @@ main =
   _ = checkClass "a slash asks for a slash sound and a hit sound"
         (hasSound "slash" eh and hasSound "hit" eh);
   _ = checkClass "a slash leaves a slash effect" (count mh.fx >= 1);
-  # three slashes kill: the mob is put back in front each time, because a hit
-  # knocks it out of reach (the prototype does the same), and each cast waits
-  # out the 420 ms cooldown
-  (k1, _) = castUntilHit (press (frontMob (frames 30 mh)) Pr.kJ);
-  (k2, e2) = castUntilHit (press (frontMob (frames 30 k1)) Pr.kJ);
+  # The opening strikes keep the target in reach.
+  (k1, _) = castUntilHit mh;
+  (k2, e2) = castUntilHit k1;
   _ = checkClass "three slashes kill" (Md.hasDead k2.mobs);
   _ = checkClass "a kill asks for a kill sound" (hasSound "kill" e2);
   _ = checkClass "a kill pays experience" (k2.xp > 0);
   _ = checkClass "a kill drops loot" (count k2.loot == 1);
+  learner = frontMob { s40 | lvl = 2, xpNext = 54 };
+  target = { (Md.enemy Md.Beetle (learner.px + 750) 400 3000 760 415 210) | hp = 6 };
+  (opening, _) = castUntilHit (press { learner | mobs = [target] } Pr.kJ);
+  (follow, _) = castUntilHit opening;
+  (finisher, _) = castUntilHit follow;
+  _ = checkClass "level two chains three strikes in place" (opening.chain == 1 and follow.chain == 2 and finisher.chain == 3);
+  _ = checkClass "the finisher deals extra damage and knocks back harder"
+        (Md.minLiveHp finisher.mobs 6 == 2 and force finisher.mobs > force follow.mobs);
+  noBurst = walk s40 Pr.kK 35;
+  _ = checkClass "Burst is locked before level three" (count noBurst.fx == 0);
+  raised = Md.enemy Md.Hopper (s40.px + 3600) 1000 0 400 700 300;
+  caster = { s40 | mobs = [raised], lvl = 3, xpNext = 1 };
+  narrow = walk caster Pr.kK 65;
+  wide = walk { caster | glove = True } Pr.kK 65;
+  _ = checkClass "the workshop glove widens the actual Burst collision"
+        (Md.minLiveHp narrow.mobs 3 == 3 and Md.minLiveHp wide.mobs 3 == 1);
+  _ = checkEnemies s40;
   # ---- the level curve ----
   lv = Wd.gainXp s40 40;
   _ = checkClass "40 xp is level 2, and the next level costs 54"
@@ -115,7 +260,13 @@ main =
   # ---- falling out of the world ----
   fall = { s40 | py = 0 - 3000 };
   fb = frames 1 fall;
-  _ = checkClass "below the world you respawn at the start" (fb.px == Md.startX and fb.py == 1000);
+  _ = checkClass "below the world you respawn at the map checkpoint" (fb.px == Lv.safeX Lv.Railworks and fb.py == Lv.safeY);
+  railRest = frames 250 { rails | py = 0 - 3000 };
+  _ = checkClass "the Railworks checkpoint is out of reach of the patrols"
+      (railRest.px == Lv.safeX Lv.Railworks and railRest.health == Md.maxHealth);
+  pumpRest = frames 250 rescued;
+  _ = checkClass "the pump checkpoint gives the player room to recover"
+      (pumpRest.px == Lv.safeX Lv.Pump and pumpRest.health == Md.maxHealth and hasMobPose Md.Ready pumpRest.mobs);
   # ---- loot is collected by walking into it ----
   near = { s40 | loot = [{ lx = s40.px, ly = s40.py, kind = 1, cr = 945, cg = 765, cb = 250, life = 20000 }] };
   (lk, ek) = frame near;
@@ -133,6 +284,55 @@ main =
   _ = checkClass "the same flags make the same level" (sameMobs d1.mobs d2.mobs);
   print "newstory game: done".
 
+checkEnemies sample =
+  x = sample.px + 750;
+  hopper = Md.enemy Md.Hopper x 400 0 390 780 300;
+  (warning, warningCues) = frame { sample | mobs = [hopper] };
+  _ = checkClass "Moss Hopper winds up before moving" (hasMobPose Md.Wind warning.mobs and hasSound "wind" warningCues);
+  leap = frames 32 warning;
+  _ = checkClass "Moss Hopper leaps with genuine vertical movement" (hasMobPose Md.Active leap.mobs and lifted leap.mobs);
+  landed = frames 49 warning;
+  _ = checkClass "its leap can hurt a player who stands still" (landed.health < sample.health);
+  dodged = walk warning Pr.kLeft 41;
+  _ = checkClass "retreating during the wind-up avoids the leap" (dodged.health == sample.health);
+
+  beetle = { (Md.enemy Md.Beetle x 400 0 750 400 270) | pose = Md.Wind, timer = 425 };
+  (guarded, guardedCues) = framesWith 9 (press { sample | mobs = [beetle] } Pr.kJ) Nil;
+  _ = checkClass "Rivet Beetle braces against a frontal strike" (Md.minLiveHp guarded.mobs 3 == 3 and hasSound "guard" guardedCues);
+  rear = { beetle | facing = 1 };
+  (flanked, _) = castUntilHit (press { sample | mobs = [rear] } Pr.kJ);
+  _ = checkClass "a strike from behind bypasses the guard" (Md.minLiveHp flanked.mobs 3 == 2);
+  idle = { beetle | pose = Md.Recover, timer = 800 };
+  (open, _) = castUntilHit (press { sample | mobs = [idle] } Pr.kJ);
+  _ = checkClass "the guard drops during recovery" (Md.minLiveHp open.mobs 3 == 2);
+
+  caster = Md.enter Lv.Pump (0 - 1450) { sample | lvl = 3, xpNext = 1 };
+  core = { (Md.enemy Md.Machine 3900 400 0 600 570 790) | pose = Md.Wind, timer = 1600 };
+  (interrupted, interruptedCues) = framesWith 62 (press { caster | mobs = [core] } Pr.kK) Nil;
+  _ = checkClass "Burst interrupts the charging core across the gap"
+    (Md.minLiveHp interrupted.mobs 6 == 4 and hasSound "interrupt" interruptedCues and not (hasSound "pulse" interruptedCues));
+  sealed = { core | pose = Md.Ready, timer = 4000 };
+  (deflected, deflectedCues) = framesWith 62 (press { caster | mobs = [sealed] } Pr.kK) Nil;
+  _ = checkClass "the sealed core deflects a mistimed Burst"
+    (Md.minLiveHp deflected.mobs 6 == 6 and hasSound "guard" deflectedCues);
+  almost = { core | timer = 2 };
+  (fired, firedCues) = framesWith 38 { caster | mobs = [almost] } Nil;
+  _ = checkClass "a missed interrupt sends a damaging ground pulse" (hasSound "pulse" firedCues and fired.health < caster.health);
+  evade = frames 33 (press { caster | mobs = [almost] } Pr.kSpace);
+  _ = checkClass "a jump avoids the pulse" (evade.health == caster.health);
+  Unit.
+
+framesWith n m cues = if n <= 0 then (m, cues) else
+  case frame m of (next, more) -> framesWith (n - 1) next (cues + more).
+
+hasMobPose pose ms = case ms of
+    Nil -> False
+  | mob :: _ -> mob.pose == pose.
+
+lifted ms = case ms of
+    Nil -> False
+  | mob :: _ -> mob.lift > 0.
+
 # the walker reads Scene statics dynamics lights camera; the level is all in
 # dynamics (see scene.fpr on why nothing is a static)
 sceneDyns s = case s of
@@ -144,12 +344,12 @@ sceneCount es = case es of
     Nil -> 0
   | e :: more -> 1 + sceneCount more.
 
-# the body entity sits 280 above the feet, so the player is (px, 914)
+# The courier torso is 460 above the feet at ground top 400.
 sceneHasPlayer : (es : List Sn.Gfx | measure es) -> Int -> Bool .
 sceneHasPlayer es px = case es of
     Nil -> False
   | Sn.Ent mesh (x, y, z) yaw scale col :: more ->
-      if x == px and y == 914 then True else sceneHasPlayer more px
+      if x == px and y == 860 then True else sceneHasPlayer more px
   | e :: more -> sceneHasPlayer more px.
 
 sameMobs a b = case a of

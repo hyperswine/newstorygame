@@ -1,0 +1,23 @@
+# Three authored levels. XP remains relative to the current level.
+first = 40.
+second = 54.
+
+gain m amount =
+  total = m.xp + amount;
+  case m.lvl of
+      1 -> if total < first then { m | xp = total }
+           else if total < first + second then { m | lvl = 2, xp = total - first, xpNext = second }
+           else { m | lvl = 3, xp = 0, xpNext = 1 }
+    | 2 -> if total < second then { m | xp = total } else { m | lvl = 3, xp = 0, xpNext = 1 }
+    | _ -> m.
+
+nextAt 1 = first.
+nextAt 2 = second.
+nextAt _ = 1.
+
+feedback before after =
+  if before.lvl < after.lvl then { after | levelUntil = after.ms + 4800 }
+  else after.
+
+unlockText 3 = "Level 3  /  Burst learned. Press K.".
+unlockText _ = "Level 2  /  Slash finisher unlocked.".
