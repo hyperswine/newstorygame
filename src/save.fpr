@@ -14,16 +14,28 @@ quest 1 = Md.Looking.
 quest 2 = Md.Carrying.
 quest _ = Md.Restored.
 
+liftStage Md.Waiting = 0.
+liftStage Md.Assigned = 1.
+liftStage Md.Cleared = 2.
+liftStage Md.Fixed = 3.
+
+liftJob 0 = Md.Waiting.
+liftJob 1 = Md.Assigned.
+liftJob 2 = Md.Cleared.
+liftJob _ = Md.Fixed.
+
 changed before after =
   before.lvl != after.lvl or before.xp != after.xp or before.quest != after.quest or
   before.signalSeen != after.signalSeen or before.machineDown != after.machineDown or
-  before.valveOpen != after.valveOpen or
+  before.roofFound != after.roofFound or before.dashBoots != after.dashBoots or
+  before.valveOpen != after.valveOpen or before.liftJob != after.liftJob or
   before.teeth != after.teeth or before.glove != after.glove.
 
 encode m = J.render (J.JObj
-  [("version", J.JNum 2), ("level", J.JNum m.lvl), ("xp", J.JNum m.xp), ("quest", J.JNum (stage m.quest)),
+  [("version", J.JNum 5), ("level", J.JNum m.lvl), ("xp", J.JNum m.xp), ("quest", J.JNum (stage m.quest)),
    ("signal", J.JBool m.signalSeen), ("machine", J.JBool m.machineDown),
-   ("valve", J.JBool m.valveOpen), ("teeth", J.JNum m.teeth), ("glove", J.JBool m.glove)]).
+   ("roof", J.JBool m.roofFound), ("dashBoots", J.JBool m.dashBoots),
+   ("lift", J.JNum (liftStage m.liftJob)), ("valve", J.JBool m.valveOpen), ("teeth", J.JNum m.teeth), ("glove", J.JBool m.glove)]).
 
 num k j = case J.get k j of Ok (J.JNum n) -> n | _ -> 0 - 1.
 boolean k j = case J.get k j of Ok (J.JBool b) -> Ok b | _ -> Err "Missing save flag.".
@@ -37,11 +49,16 @@ restore text m = case J.parse text of
       t = num "teeth" j;
       version = num "version" j;
       valve = if version == 1 then Ok (q == 3) else boolean "valve" j;
-      if (version != 1 and version != 2) or lvl < 1 or lvl > 3 or xp < 0 or xp >= Xp.nextAt lvl or
-         q < 0 or q > 3 or t < 0 then Err "Unsupported or invalid adventure save."
-      else case (boolean "signal" j, boolean "machine" j, boolean "glove" j, valve) of
-          (Ok signal, Ok down, Ok glove, Ok opened) ->
+      lift = if version < 4 then 0 else num "lift" j;
+      roof = if version < 5 then Ok False else boolean "roof" j;
+      boots = if version < 5 then Ok False else boolean "dashBoots" j;
+      if version < 1 or version > 5 or lvl < 1 or lvl > (if version < 3 then 3 else Xp.maxLevel) or
+         xp < 0 or xp >= (if version < 3 and lvl == 3 then 1 else Xp.nextAt lvl) or
+         q < 0 or q > 3 or t < 0 or lift < 0 or lift > 3 or (lift > 0 and q != 3) then Err "Unsupported or invalid adventure save."
+      else case (boolean "signal" j, boolean "machine" j, boolean "glove" j, valve, roof, boots) of
+          (Ok signal, Ok down, Ok glove, Ok opened, Ok found, Ok upgraded) ->
             if (q == 3 and not opened) or (opened and not down) or (down and (q < 2 or lvl < 3)) then Err "Invalid pump progress."
-            else Ok { m | lvl = lvl, xp = xp, xpNext = Xp.nextAt lvl, quest = quest q,
-                          signalSeen = signal, machineDown = down, valveOpen = opened, teeth = t, glove = glove }
+            else if (upgraded and not found) or (found and q != 3) then Err "Invalid greenhouse progress."
+            else Ok { m | roofFound = found, dashBoots = upgraded, lvl = lvl, xp = xp, xpNext = Xp.nextAt lvl, quest = quest q,
+                          liftJob = liftJob lift, signalSeen = signal, machineDown = down, valveOpen = opened, teeth = t, glove = glove }
         | _ -> Err "Invalid adventure save.".

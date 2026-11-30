@@ -11,7 +11,7 @@ M = use "std/math".
 # ---- keys: the evdev codes reported by QOS ---------------------------------
 kLeft = 105. kRight = 106. kUp = 103. kDown = 108.
 kJump = 57. kSlash = 16. kBurst = 17. kInteract = 33.
-kQuit = 1. kCapture = 25.
+kDash = 18. kQuit = 1. kCapture = 25.
 
 # ---- Int --------------------------------------------------------------------
 # a countdown that stops at zero

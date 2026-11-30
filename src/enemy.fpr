@@ -8,14 +8,22 @@ Md = use "model".
 windTime Md.Hopper = 435.
 windTime Md.Beetle = 560.
 windTime Md.Machine = 1600.
+windTime Md.Ram = 720.
+windTime Md.Glasswing = 620.
 activeTime Md.Hopper = 380.
+activeTime Md.Ram = 480.
+activeTime Md.Glasswing = 420.
 activeTime _ = 235.
 recovery Md.Hopper = 780.
 recovery Md.Beetle = 1120.
 recovery Md.Machine = 770.
+recovery Md.Ram = 1560.
+recovery Md.Glasswing = 1000.
 reach Md.Hopper = 1420.
 reach Md.Beetle = 1580.
 reach Md.Machine = 9500.
+reach Md.Ram = 3300.
+reach Md.Glasswing = 2200.
 
 side x pivot = if x < pivot then 0 - 1 else 1.
 front m mob = (m.px - mob.mx) * mob.facing >= 0.
@@ -26,12 +34,13 @@ interrupt mob =
   else mob.
 
 damage m =
-  if m.invul > 0 then (m, Nil)
+  if m.invul > 0 or m.dashFor > 0 then (m, Nil)
   else if m.health > 1 then ({ m | health = m.health - 1, invul = 1050 }, ["hurt"])
   else
     x = Lv.safeX m.area;
     ({ m | health = Md.maxHealth, invul = 1800, px = x, py = Lv.safeY, vx = 0, vy = 0, cam = x, ground = True,
            jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+           dashFor = 0, dashCool = 0, dashRequest = False,
            slash = 0, burst = 0, sCast = 0, bCast = 0, chain = 0, chainMs = 0, step = 1,
            message = "Back at the checkpoint. Your progress is safe.", messageUntil = m.ms + 4000 },
      ["hurt"]).
@@ -51,7 +60,7 @@ advance m dt mob =
   kb = mob.kb * 820 / 1000;
   next = { mob | kb = kb, mx = clampMotion mob (kb * dt * 7 / 1000),
                  flash = Pr.dec mob.flash dt, timer = Pr.dec mob.timer dt };
-  close = M.abs (m.px - mob.mx) < reach mob.kind and M.abs (Md.feet m - mob.base) < 1100;
+  close = M.abs (m.px - mob.mx) < reach mob.kind and M.abs (Md.feet m - mob.base) < (if mob.kind == Md.Glasswing then 610 else 1100);
   case mob.pose of
       Md.Ready ->
         if close and next.timer == 0 then
@@ -63,10 +72,16 @@ advance m dt mob =
     | Md.Active -> moveAttack m dt next
     | Md.Recover ->
         if next.timer > 0 then (m, next, Nil)
-        else (m, { next | pose = Md.Ready }, Nil).
+        else (m, { next | pose = Md.Ready, lift = if mob.kind == Md.Glasswing then Md.wingHover else 0 }, Nil).
 
 clampMotion mob offset = if mob.kind == Md.Machine then mob.home
-  else M.clamp (mob.home - 1800) (mob.home + 1800) (mob.mx + offset).
+  else if mob.kind == Md.Glasswing then
+    M.clamp (Lv.roofCacheX - 1000) (Lv.roofCacheX + 1350) (mob.mx + offset)
+  else if mob.kind == Md.Ram and mob.base == Lv.gardenTop then
+    M.clamp (Lv.gardenWest + 450) (Lv.gardenEast - 450) (mob.mx + offset)
+  else
+    range = if mob.kind == Md.Ram then 4900 else 1800;
+    M.clamp (mob.home - range) (mob.home + range) (mob.mx + offset).
 
 launch m mob =
   if mob.kind == Md.Machine then
@@ -79,10 +94,12 @@ moveAttack m dt mob =
   else
     hopper = mob.kind == Md.Hopper;
     span = activeTime mob.kind;
-    height = if hopper then 780 * 4 * mob.timer * (span - mob.timer) / (span * span) else 0;
-    speed = if hopper then 3300 else 2450;
+    height = if hopper then 780 * 4 * mob.timer * (span - mob.timer) / (span * span)
+             else if mob.kind == Md.Glasswing then Md.wingHover * mob.timer / span else 0;
+    speed = if hopper then 3300 else if mob.kind == Md.Ram then 8200
+            else if mob.kind == Md.Glasswing then 4700 else 2450;
     next = { mob | mx = clampMotion mob (mob.facing * speed * dt / 1000), lift = height };
-    touch = M.abs (m.px - next.mx) < (if hopper then 565 else 650) and
+    touch = M.abs (m.px - next.mx) < (if mob.kind == Md.Ram then 880 else if hopper then 565 else 650) and
       M.abs (Md.feet m - mob.base - height) < 420;
     (changed, cues) = if touch then damage m else (m, Nil);
     (changed, next, cues).

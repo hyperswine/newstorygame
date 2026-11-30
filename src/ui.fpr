@@ -56,28 +56,56 @@ ui m =
   (ents, slots) = S2.buildW (uiW, uiH) (tree m);
   (ents, S2.camAt uiH).
 
+tree m | m.tramOpen = tramBoard m.
 tree m =
   Box [Col, W uiW, H uiH, Pad 16, Gap 6]
       [title m, objective m, grow, unlock m, status m, interactionPrompt m, hud m].
 
 grow = Box [Grow] Nil.
 
+tramBoard m =
+  (first, second) = Q.tramOptions m.area;
+  Box [Col, W uiW, H uiH]
+      [grow, Box [Row, Center]
+        [Box [Col, W 408, Pad 20, Gap 11, Round 12, Bg panel, Bord edge]
+             [Lbl [Fs 22, Fg ink] "Tram destinations",
+              Lbl [Fs 13, Fg dim] ("Departing " + Lv.name m.area),
+              tramRow first (not m.tramSecond),
+              tramRow second m.tramSecond,
+              Lbl [Fs 12, Fg dim] "Up / Down select     F board     Esc close"]],
+       grow].
+
+tramRow area selected =
+  Box [Row, Pad 10, Gap 8, Round 6, Bg (if selected then (167, 331, 450) else (114, 146, 193))]
+      [Lbl [Fs 15, Fg (if selected then accentSoft else dim)] (if selected then ">" else " "),
+       Lbl [Fs 15, Fg ink] (Lv.name area)].
+
 title m =
   Box [Row, Gap 8, Mid]
       [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] (Lv.name m.area)],
        Box [Row, Pad 5, Round 9, Bg panel]
-           [Lbl [Fs 11, Fg dim] (if m.lvl >= 3 then "Arrows move / Space jump / Q slash / W burst / F interact"
+           [Lbl [Fs 11, Fg dim] (if m.lvl >= 4 then "Arrows / Space jump / Q slash / W burst / E dash / F interact"
+                            else if m.lvl >= 3 then "Arrows move / Space jump / Q slash / W burst / F interact"
                             else "Arrows move / Space jump / Q slash / F interact")]].
 
 objective m = badge [Row, Pad 6, Round 7, Bg panel]
-  (if machineCharging m then (1000, 756, 455) else dim) (objectiveText m).
+  (if machineCharging m or ramIn Md.Wind m or wingWarning m then (1000, 756, 455) else dim) (objectiveText m).
 
 machineCharging m = m.area == Lv.Pump and L.any (fn mob -> mob.hp > 0 and mob.pose == Md.Wind) m.mobs.
-objectiveText m = if machineCharging m then "Core charging! Interrupt with W Burst."
+ramIn pose m = m.area == Lv.Glasswind and L.any (fn mob ->
+  mob.kind == Md.Ram and mob.hp > 0 and mob.pose == pose and M.abs (Md.feet m - mob.base) < 1100) m.mobs.
+wingWarning m = m.area == Lv.Glasswind and L.any (fn mob ->
+  mob.kind == Md.Glasswing and mob.hp > 0 and mob.pose == Md.Wind) m.mobs.
+objectiveText m = if wingWarning m then "Glasswing preparing to dive. Burst can interrupt it."
+  else if ramIn Md.Wind m then "Track Ram winding up. Wait for it to move, then Dash with E."
+  else if ramIn Md.Recover m then "Track Ram recovering. Turn and strike."
+  else if machineCharging m then "Core charging! Interrupt with W Burst."
   else if m.area == Lv.Pump and not m.machineDown then
     if L.any (fn mob -> M.abs (mob.mx - m.px) < En.reach Md.Machine) m.mobs
     then "Core sealed. Dodge the ground pulse and watch for the orange lamp."
     else "Approach the gap. Watch for the orange lamp and use W Burst."
+  else if m.area == Lv.Glasswind and not m.roofFound and m.px > 6700 and m.px < 12200
+       then "Optional roof: take the brass ladder. The lift is farther east."
   else Q.whereNext m.
 
 unlock m = if m.levelUntil > m.ms then
@@ -102,7 +130,8 @@ hud m =
 panelFor m =
   Box [Row, Pad 12, Round 12, Bg panel, Bord edge, Gap 16, Mid]
       ([level m, chip (if m.health == 1 then (1000, 570, 420) else ink) "HP {m.health}/{Md.maxHealth}",
-       xpBar m, inventory m] + (if m.lvl >= 2 then [combo m] else Nil)).
+       xpBar m, inventory m] + (if m.lvl >= 2 then [combo m] else Nil) +
+       (if m.lvl >= 4 then [chip accentSoft (if m.dashCool > 0 then "Dash cooling" else if m.dashBoots then "Dash boots" else "Dash ready")] else Nil)).
 
 combo m =
   n = if m.chainMs > 0 then m.chain else 0;
@@ -114,15 +143,15 @@ level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "
 # accent colour, the rest in the track colour.  scene2d places children along
 # an axis and has no absolute overlay, so a bar is a row of two widths.
 xpBar m =
-  fill = if m.lvl == 3 then 220 else M.clamp 0 220 (220 * m.xp / m.xpNext);
+  fill = if m.lvl >= Xp.maxLevel then 220 else M.clamp 0 220 (220 * m.xp / m.xpNext);
   Box [Row, Gap 0, Bord edge, Round 6]
       [Box [W fill, H 12, Bg accent, Round 6] Nil,
        Box [W (220 - fill), H 12, Bg track, Round 6] Nil].
 
 inventory m =
   Box [Row, Gap 10, Mid]
-      [Lbl [Fs 11, Fg dim] (if m.lvl == 3 then "MAX" else "XP {m.xp}/{m.xpNext}"),
+      [Lbl [Fs 11, Fg dim] (if m.lvl >= Xp.maxLevel then "MAX" else "XP {m.xp}/{m.xpNext}"),
        chip accentSoft "Copper teeth {m.teeth}",
-       chip accentSoft (if m.glove then "Burst glove" else if m.lvl == 3 then "Burst ready" else "Burst at LV 3")].
+       chip accentSoft (if m.glove then "Burst glove" else if m.lvl >= 3 then "Burst ready" else "Burst at LV 3")].
 
 chip col s = Box [Row, Pad 5, Round 9, Bg track, Mid] [Lbl [Fs 11, Fg col] s].

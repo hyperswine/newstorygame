@@ -25,11 +25,11 @@ qos run
 
 Use Left and Right to walk, Up and Down to climb, and **Space** to jump.
 Press **Up** at a map exit to travel, or **F** to interact with people, objects,
-and the tram. **Esc** quits, and **P** captures a frame. Walk into loot to take it.
+and the tram. **Esc** closes the tram board or saves and quits. **P** captures a frame. Walk into loot to take it.
 
-**Q** slashes and **W** fires Burst after level 3. **E** and **R** are reserved
-for future attacks. Jump accepts a quick tap just before landing or just after
-leaving a ledge.
+**Q** slashes, **W** fires Burst at level 3, and **E** dashes at level 4.
+**R** is reserved for a future attack. Jump accepts a quick tap just before
+landing or just after leaving a ledge.
 
 Level 2 unlocks a three-hit Slash combo. Tap **Q** again as a hit lands, or hold
 it to keep swinging. The HUD tracks the combo and highlights the finisher.
@@ -45,6 +45,26 @@ the catwalk jump or the ladder below the valve, then return to the pump
 controls to fit the relay.
 Iona trades a wider Burst glove for two copper teeth. Milestones save to the QOS
 disk and a reopened adventure starts back at Bellroot.
+
+### Glasswind Terrace
+
+After restoring the tram, press **F** at any stop to open the destination board.
+Use **Up** or **Down** to select Bellroot Station, the Lantern Pump, or Glasswind
+Terrace, and **F** to board. Read the maintenance drill beside the
+stop to reach level 4. **E** dashes on the ground with a short recovery between
+uses. Wait for the Track Ram to start moving, dash through it, then turn and
+strike during its recovery.
+
+Talk to Mirel by the market. Cross Windworks and press **F** on the brass
+service deck to ride it up to the garden. Clear the garden Track Ram and use
+the relay to restore normal freight service. The lift then runs faster in both
+directions, and its return to service opens the produce stall in the market.
+The maintenance ladder at the far end also connects the ground and garden.
+
+Along Windworks, the brass ladder beside the greenhouse leads to an optional
+roof jump. Use Burst when the Glasswing lights up before its dive. The cache
+holds a brass governor. Bring it to Iona for boots that shorten Dash recovery
+from 720 ms to 470 ms.
 
 ## Fresh playthrough
 

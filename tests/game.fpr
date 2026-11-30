@@ -36,6 +36,7 @@ walk m k n = release (frames n (press m k)) k.
 frame m = case Game.step a (Game.Elapsed Wd.dt) m of (m2, es) -> (m2, es).
 
 interact m = release (press m Pr.kInteract) Pr.kInteract.
+ride m = interact (interact m).
 travel m = release (press m Pr.kUp) Pr.kUp.
 
 # Move right while making a single jump.
@@ -43,7 +44,7 @@ jumpRight m n = release (walk (press m Pr.kJump) Pr.kRight n) Pr.kJump.
 
 checkTrip home boot =
   stalled = interact (walk home Pr.kRight 111);
-  _ = checkClass "the tram is suspended until the pump is restored" (stalled.area == Lv.Station);
+  _ = checkClass "the tram is suspended until the pump is restored" (stalled.area == Lv.Station and not stalled.tramOpen);
   (first, effects) = Game.step a (Game.Key Pr.kInteract) (walk home Pr.kRight 27);
   _ = checkClass "Iona starts the repair and asks to save it" (first.quest == Md.Looking and first.xp == 20 and first.savePending);
   _ = checkClass "Iona's first save contains the repair job" (savedText effects == Sv.encode first);
@@ -100,7 +101,7 @@ checkTrip home boot =
   _ = checkClass "the open valve survives a mid-repair reload" (midway.valveOpen and midway.machineDown and midway.quest == Md.Carrying);
   controls = interact (frames 35 (walk opened Pr.kLeft 147));
   _ = checkClass "returning to fit the relay restores the line" (controls.quest == Md.Restored);
-  arrived = interact (walk controls Pr.kRight 26);
+  arrived = ride (walk controls Pr.kRight 26);
   _ = checkClass "the restored tram returns the player to Bellroot" (arrived.area == Lv.Station and arrived.px == 2600);
   _ = checkClass "a mid-trip save queues the newest milestones" (arrived.savePending and arrived.saveDirty);
   (flushed, pending) = Game.apply a (Gm.Saved (Ok "")) arrived;
@@ -119,6 +120,118 @@ checkTrip home boot =
   _ = checkClass "Iona exchanges two copper teeth for the glove" (shop.teeth == 0 and shop.glove);
   (reloadShop, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode shop))) boot;
   _ = checkClass "the workshop upgrade survives loading" (reloadShop.glove and reloadShop.teeth == 0);
+  checkGlasswind restored boot.
+
+checkGlasswind restored boot =
+  stationStop = walk restored Pr.kRight 111;
+  heldF = press stationStop Pr.kInteract;
+  stillOpen = press heldF Pr.kInteract;
+  _ = checkClass "held F opens the board once without boarding"
+      (stillOpen.tramOpen and stillOpen.area == Lv.Station);
+  board = release stillOpen Pr.kInteract;
+  paused = walk board Pr.kRight 50;
+  _ = checkClass "walking input is ignored while the tram board is open"
+      (paused.tramOpen and paused.px == board.px and paused.ms == board.ms);
+  (cancelled, commands) = Game.step a (Game.Key Pr.kQuit) paused;
+  _ = checkClass "Escape closes the board without travel or quitting"
+      (not cancelled.tramOpen and cancelled.px == board.px and not cancelled.quitting and not (hasQuit commands));
+  second = release (press board Pr.kDown) Pr.kDown;
+  firstAgain = release (press second Pr.kUp) Pr.kUp;
+  _ = checkClass "Up and Down select between the destinations" (second.tramSecond and not firstAgain.tramSecond);
+  direct = interact second;
+  _ = checkClass "the board can ride directly from Bellroot to Glasswind" (direct.area == Lv.Glasswind and not direct.tramOpen);
+  glassStop = interact (walk direct Pr.kLeft 15);
+  directHome = interact (release (press glassStop Pr.kDown) Pr.kDown);
+  _ = checkClass "the Glasswind board can ride directly back to Bellroot"
+      (directHome.area == Lv.Station and directHome.px == 2600);
+  normalStop = interact firstAgain;
+  _ = checkClass "the Bellroot stop still goes to the Lantern Pump" (normalStop.area == Lv.Pump);
+  eastStop = walk normalStop Pr.kRight 43;
+  locked = interact { eastStop | quest = Md.Carrying };
+  _ = checkClass "Glasswind service requires the restored tram" (locked.area == Lv.Pump and not locked.tramOpen);
+  arrived = ride eastStop;
+  _ = checkClass "the east departure serves Glasswind Terrace"
+      (arrived.area == Lv.Glasswind and arrived.px == Lv.safeX Lv.Glasswind);
+  back = ride (walk arrived Pr.kLeft 15);
+  _ = checkClass "the Glasswind tram returns to the pump" (back.area == Lv.Pump);
+  early = frames 14 (release (press arrived Pr.kDash) Pr.kDash);
+  _ = checkClass "level three cannot Dash" (early.px == arrived.px and early.dashCool == 0);
+  drill = interact (walk arrived Pr.kRight 24);
+  _ = checkClass "the maintenance drill earns level four and unlocks Dash" (drill.lvl == 4);
+  (loaded, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode drill))) boot;
+  _ = checkClass "level four survives restarting" (loaded.lvl == 4 and loaded.quest == Md.Restored);
+  approach = walk drill Pr.kRight 41;
+  ready = frames 32 approach;
+  _ = checkClass "the Track Ram telegraphs before committing to a charge" (hasMobPose Md.Wind ready.mobs);
+  moving = frames 15 ready;
+  _ = checkClass "the Track Ram advances during its charge" (hasMobPose Md.Active moving.mobs);
+  exposed = frames 33 moving;
+  _ = checkClass "standing in the charge takes damage" (exposed.health < moving.health);
+  dashed = frames 13 (release (press moving Pr.kDash) Pr.kDash);
+  escaped = frames 20 dashed;
+  _ = checkClass "Dash carries the player through the charge without damage"
+      (dashed.px > moving.px + 2700 and escaped.health == moving.health and escaped.dashCool > 0);
+  _ = checkClass "the Ram stops and exposes a recovery window" (hasMobPose Md.Recover escaped.mobs);
+  _ = checkLift drill boot;
+  checkRoof drill boot.
+
+checkLift arrived boot =
+  met = interact (walk arrived Pr.kRight 23);
+  _ = checkClass "Mirel starts the freight lift rescue" (met.liftJob == Md.Assigned);
+  deck = walk met Pr.kRight 164;
+  departed = interact deck;
+  moving = frames 35 departed;
+  _ = checkClass "the service deck carries its rider while climbing"
+      (moving.liftY > Lv.groundTop and moving.liftY < Lv.gardenTop and Md.feet moving == moving.liftY);
+  upper = frames 42 moving;
+  _ = checkClass "the service lift docks at the garden landing"
+      (upper.ground and upper.liftY == Lv.gardenTop and Md.feet upper == Lv.gardenTop);
+  cleared = walk upper Pr.kBurst 200;
+  _ = checkClass "clearing the garden Track Ram unlocks the relay" (cleared.liftJob == Md.Cleared);
+  fixed = interact (walk cleared Pr.kRight 69);
+  _ = checkClass "the garden relay permanently restores freight service" (fixed.liftJob == Md.Fixed);
+  footOfLadder = walk met Pr.kRight 244;
+  byLadder = frames 29 (walk footOfLadder Pr.kUp 56);
+  _ = checkClass "the far maintenance ladder preserves a walking route to the garden"
+      (byLadder.ground and Md.feet byLadder == Lv.gardenTop and byLadder.liftY == Lv.groundTop);
+  returnDeck = walk fixed Pr.kLeft 69;
+  down = frames 38 (interact returnDeck);
+  _ = checkClass "the restored lift carries the player back to the market"
+      (down.ground and down.liftY == Lv.groundTop and Md.feet down == Lv.groundTop);
+  (loaded, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode fixed))) boot;
+  back = Md.enter Lv.Glasswind (Lv.safeX Lv.Glasswind) loaded;
+  _ = checkClass "a restart preserves the running lift and cleared garden"
+      (loaded.liftJob == Md.Fixed and count back.mobs == 2);
+  Unit.
+
+checkRoof start boot =
+  ladder = walk start Pr.kRight 121;
+  first = frames 19 (walk ladder Pr.kUp 25);
+  lip = walk first Pr.kRight 17;
+  roof = frames 28 (jumpRight lip 25);
+  cache = interact roof;
+  _ = checkClass "the optional ladder and roof jump reach the greenhouse cache"
+      (Md.feet roof == Lv.roofTop and cache.roofFound and not cache.dashBoots);
+  (saved, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode cache))) boot;
+  _ = checkClass "the brass governor survives a restart" (saved.roofFound and not saved.dashBoots);
+  fitted = interact (walk saved Pr.kRight 27);
+  before = frames 1 (press saved Pr.kDash);
+  after = frames 1 (press fitted Pr.kDash);
+  _ = checkClass "Iona fits the governor and shortens Dash recovery"
+      (fitted.dashBoots and after.dashCool == 470 and before.dashCool == 720);
+  (loaded, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode fitted))) boot;
+  _ = checkClass "the Dash boots survive a restart" (loaded.roofFound and loaded.dashBoots);
+  wing = Md.enemy Md.Glasswing (roof.px + 710) Lv.roofTop 0 361 805 835;
+  airborne = { roof | mobs = [wing], health = Md.maxHealth, invul = 0 };
+  warned = frames 1 airborne;
+  _ = checkClass "the Glasswing telegraphs its dive" (hasMobPose Md.Wind warned.mobs);
+  short = frames 10 (release (press warned Pr.kSlash) Pr.kSlash);
+  _ = checkClass "a ground Slash falls short of the hovering Glasswing" (Md.minLiveHp short.mobs 3 == 3);
+  dove = frames 44 warned;
+  _ = checkClass "the Glasswing dives and can hit the player" (hasMobPose Md.Active dove.mobs and dove.health < airborne.health);
+  stopped = frames 36 (press warned Pr.kBurst);
+  _ = checkClass "Burst interrupts the hovering Glasswing"
+      (hasMobPose Md.Recover stopped.mobs and Md.minLiveHp stopped.mobs 3 == 1 and stopped.health == airborne.health);
   Unit.
 
 hasQuit es = case es of

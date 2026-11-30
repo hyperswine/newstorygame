@@ -27,6 +27,7 @@ Gfx = Type (Scene statics dynamics lights camera
 # (sun position, sun colour), then (sky = clear and fog colour, ambient)
 lights Lv.Station = [((8000, 15000, 10000), (950, 880, 740)), ((545, 720, 800), (410, 425, 475))].
 lights Lv.Railworks = [((8000, 15000, 10000), (850, 880, 660)), ((390, 580, 565), (345, 415, 420))].
+lights Lv.Glasswind = [((5600, 14000, 9000), (1000, 921, 742)), ((710, 804, 835), (425, 497, 530))].
 lights Lv.Pump = [((1000, 12000, 11000), (865, 805, 705)), ((235, 255, 415), (355, 370, 530))].
 
 # Keep the play plane close enough to read the character's facing and
@@ -41,7 +42,8 @@ cameraOf m =
   ((m.cam, camY + rise, camZ), (m.cam, lookY + rise, 0), fov).
 
 world m =
-  es0 = platEnts (Lv.platforms m.area) (Scenery.decorate ent m Nil);
+  fixed = platEnts (Lv.platforms m.area) (Scenery.decorate ent m Nil);
+  es0 = if m.area == Lv.Glasswind then platEnts [Lv.liftDeck (m.liftY + 18)] fixed else fixed;
   es1 = rampEnts (Lv.slopes m.area) es0;
   es2 = ladderEnts (Lv.climbs m.area) es1;
   es3 = propEnts (Lv.plants m.area) es2;
@@ -90,10 +92,39 @@ siteEnt m kind x y es = case kind of
   | Lv.RelayCase -> fixture x y (opaque 395 470 550) (opaque 475 950 900) es
   | Lv.PumpControls -> fixture x y (opaque 480 625 745) (statusLight m) es
   | Lv.ReturnValve -> valveEnt x y m.valveOpen es
-  | Lv.Tram ->
-      platform = ent es "cube" (x, y + 80, 0) 0 (1020, 160, 950) (opaque 355 436 510);
-      car = tramCar x y m.quest platform;
-      fixture x (y + 100) (opaque 450 565 645) (statusLight m) car.
+  | Lv.RoofCache ->
+      fixture x y (opaque 465 665 593)
+        (if m.roofFound then opaque 465 696 612 else opaque 995 781 314) es
+  | Lv.Keeper -> keeperEnt x y es
+  | Lv.LiftControl -> fixture x y (opaque 358 602 513) (liftLight m) es
+  | Lv.GardenRelay -> fixture x y (opaque 598 420 311) (liftLight m) es
+  | Lv.DashPost -> fixture x y (opaque 218 548 528) (opaque 865 962 704) es
+  | Lv.GlassTram -> tramStop x y m es
+  | Lv.Tram -> tramStop x y m es.
+
+liftLight m =
+  if m.liftJob == Md.Fixed then opaque 398 940 580 else opaque 950 617 270.
+
+keeperEnt x y es =
+  a = (x, y, 0 - 500, 0 - 1);
+  boot = opaque 233 263 371;
+  coat = opaque 706 331 365;
+  straw = opaque 975 735 394;
+  skin = opaque 941 726 553;
+  shoes = part es a "cube" (0, 109, 0) (438, 215, 325) boot;
+  body = part shoes a "sphere" (0, 487, 0) (303, 360, 251) coat;
+  collar = part body a "cube" (40, 688, 164) (275, 105, 151) (opaque 943 843 588);
+  head = part collar a "sphere" (20, 921, 0) (242, 254, 224) skin;
+  brim = part head a "sphere" (5, 1056, 0) (429, 83, 318) straw;
+  cap = part brim a "sphere" (0, 1150, 0) (254, 155, 233) straw;
+  apron = part cap a "cube" (26, 471, 232) (354, 318, 104) (opaque 371 696 550);
+  crate = part apron a "cube" (434, 192, 139) (377, 341, 347) (opaque 616 431 264);
+  part crate a "sphere" (463, 388, 177) (144, 124, 143) (opaque 884 663 368).
+
+tramStop x y m es =
+  platform = ent es "cube" (x, y + 80, 0) 0 (1020, 160, 950) (opaque 355 436 510);
+  car = tramCar x y m.quest platform;
+  fixture x (y + 100) (opaque 450 565 645) (statusLight m) car.
 
 tramCar x y quest es =
   track = ent es "cube" (x + 1250, y + 65, 0 - 2100) 0 (4760, 140, 2200) (opaque 330 404 415);
@@ -313,6 +344,9 @@ playerEnts m es =
   armed = part guard anchor blade (fistX + 158, fistY + 7, 253) (653, 653, 653) col;
   if m.bCast > 0 then
     part armed anchor "sphere" (395, 660, 270) (160, 160, 125) (opaque 1000 460 920)
+  else if m.dashFor > 0 then
+    gust = part armed anchor "sphere" (0 - 466, 480, 55) (580, 92, 158) (c4 686 985 975 520);
+    part gust anchor "sphere" (0 - 680, 212, 112) (450, 62, 157) (c4 765 986 932 440)
   else armed.
 
 # ---- enemy silhouettes ---------------------------------------------------------
@@ -326,7 +360,9 @@ mobEnts m ms es = case ms of
       next = case mob.kind of
           Md.Hopper -> hopperEnt anchor mob tint alpha es
         | Md.Beetle -> beetleEnt anchor mob tint alpha es
-        | Md.Machine -> machineEnt anchor mob tint alpha es;
+        | Md.Machine -> machineEnt anchor mob tint alpha es
+        | Md.Ram -> ramEnt anchor mob tint alpha es
+        | Md.Glasswing -> glasswingEnt anchor mob m.ms tint alpha es;
       mobEnts m more next.
 
 hopperEnt anchor mob tint a es =
@@ -372,6 +408,36 @@ machineEnt anchor mob tint a es =
   bearing = part nozzle anchor "sphere" (0 - 5, 645, 431) (260, 260, 96) large;
   core = part bearing anchor "sphere" (0 - 5, 645, 517) (if charge then (167, 167, 95) else (109, 109, 70)) lamp;
   part core anchor "sphere" (0 - 174, 1265, 42) (93, 117, 105) lamp.
+
+ramEnt anchor mob tint a es =
+  warning = mob.pose == Md.Wind;
+  sprint = mob.pose == Md.Active;
+  iron = c4 255 348 403 a;
+  shell = if warning then c4 915 544 255 a else tint;
+  shoulder = if sprint then 402 else 480;
+  base = part es anchor "cube" (0, 183, 0) (1260, 295, 720) iron;
+  flank = part base anchor "sphere" (0 - 164, shoulder, 0) (605, 425, 404) shell;
+  leg1 = part flank anchor "cube" (0 - 375, 126, 300) (265, 245, 196) iron;
+  leg2 = part leg1 anchor "cube" (358, 119, 314) (259, 232, 188) iron;
+  head = part leg2 anchor "cube" (547, shoulder - 65, 40) (552, 540, 590) iron;
+  horn1 = part head anchor "sphere" (679, shoulder + 42, 345) (268, 276, 142) (c4 932 841 650 a);
+  horn2 = part horn1 anchor "sphere" (690, shoulder + 54, 0 - 200) (255, 255, 125) (c4 932 841 650 a);
+  eye = part horn2 anchor "sphere" (750, shoulder - 76, 331) (76, 59, 42) (c4 1000 754 365 a);
+  lamp = if warning then c4 1000 497 202 a else if mob.pose == Md.Recover then c4 402 940 755 a else iron;
+  part eye anchor "sphere" (0 - 231, 862, 175) (136, 136, 112) lamp.
+
+glasswingEnt anchor mob ms tint a es =
+  wind = mob.pose == Md.Wind;
+  dive = mob.pose == Md.Active;
+  perch = mob.pose == Md.Recover;
+  beat = if perch then 0 - 184 else if dive then 32 else Pr.sinM (ms * 21) * 210 / 1000;
+  sheen = if wind then c4 1000 467 250 a else c4 625 946 995 a;
+  shell = part es anchor "sphere" (0, 255, 0) (411, 173, 192) tint;
+  vane1 = part shell anchor "sphere" (0 - 355, 417 + beat, 132) (469, 115, 116) sheen;
+  vane2 = part vane1 anchor "sphere" (157, 497 - beat, 0 - 137) (430, 104, 129) sheen;
+  face = part vane2 anchor "sphere" (336, 242, 51) (180, 131, 137) (c4 211 489 544 a);
+  lens = if wind then c4 1000 652 220 a else c4 214 326 448 a;
+  part face anchor "sphere" (406, 261, 161) (76, 69, 52) lens.
 
 # loot is a flat coin standing on edge, turning and bobbing
 lootEnts : _ -> (ls : List _ | measure ls) -> _ -> _ .

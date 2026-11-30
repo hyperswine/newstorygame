@@ -1,5 +1,6 @@
 # Area landmarks behind the play plane. Collision remains in level.fpr.
 Lv = use "level".
+Md = use "model".
 
 box put es pos size (r, g, b) = put es "cube" pos 0 size (r, g, b, 1000).
 orb put es pos size (r, g, b) = put es "sphere" pos 0 size (r, g, b, 1000).
@@ -7,7 +8,8 @@ orb put es pos size (r, g, b) = put es "sphere" pos 0 size (r, g, b, 1000).
 decorate put m es = case m.area of
     Lv.Station -> station put es
   | Lv.Railworks -> railworks put es
-  | Lv.Pump -> pump put es m.valveOpen.
+  | Lv.Pump -> pump put es m.valveOpen
+  | Lv.Glasswind -> glasswind put es (m.liftJob == Md.Fixed).
 
 station put es =
   hills = orb put es (0 - 7600, 0 - 6900, 0 - 17000) (15400, 11900, 7600) (375, 560, 520);
@@ -95,3 +97,54 @@ lamp put es x y =
   cage = box put pole (x, y + 1980, 0 - 630) (370, 378, 370) (408, 386, 315);
   cap = box put cage (x, y + 2240, 0 - 630) (428, 170, 432) (287, 359, 428);
   orb put cap (x, y + 1990, 0 - 430) (152, 162, 115) (1000, 749, 360).
+
+# The station canopy and the two wind towers identify the new stop.
+glasswind put es open =
+  far = orb put es (3400, 0 - 5700, 0 - 18000) (21400, 10000, 7500) (461, 648, 599);
+  cliff = orb put far (10500, 0 - 6600, 0 - 14500) (14200, 9200, 6900) (613, 693, 604);
+  deck = box put cliff (0 - 5550, 474, 0 - 1500) (4440, 150, 2100) (651, 522, 382);
+  rail = box put deck (3400, 640, 0 - 2470) (10200, 221, 190) (407, 493, 490);
+  post1 = box put rail (0 - 7500, 1790, 0 - 1910) (165, 2540, 220) (279, 421, 412);
+  post2 = box put post1 (0 - 3430, 1790, 0 - 1910) (165, 2540, 220) (279, 421, 412);
+  roof = box put post2 (0 - 5450, 3030, 0 - 1860) (4500, 224, 2390) (482, 731, 653);
+  cornice = box put roof (0 - 5450, 2970, 0 - 602) (4500, 135, 179) (876, 675, 411);
+  first = windTower put cornice 1500;
+  second = windTower put first 7500;
+  market = marketStall put second open;
+  west = lamp put (lamp put market (0 - 2580) 400) 3300 400;
+  garden put (greenhouse put west) open.
+
+greenhouse put es =
+  sill = box put es (10500, 663, 0 - 2210) (5890, 446, 375) (490, 458, 345);
+  panes = put sill "cube" (10500, 1595, 0 - 2470) 0 (5730, 1360, 160) (317, 715, 666, 610);
+  beam = box put panes (10500, 2285, 0 - 2370) (5890, 145, 253) (381, 580, 506);
+  frame1 = box put beam (7600, 1610, 0 - 2300) (175, 1510, 295) (404, 565, 486);
+  frame2 = box put frame1 (9500, 1610, 0 - 2300) (175, 1510, 295) (404, 565, 486);
+  frame3 = box put frame2 (11420, 1610, 0 - 2300) (175, 1510, 295) (404, 565, 486);
+  frame4 = box put frame3 (13400, 1610, 0 - 2300) (175, 1510, 295) (404, 565, 486);
+  lamp put frame4 8040 400.
+
+marketStall put es open =
+  counter = box put es (35, 695, 0 - 1480) (1940, 572, 1030) (637, 377, 272);
+  beam = box put counter (35, 2335, 0 - 1670) (2120, 181, 1560) (872, 596, 389);
+  left = box put beam (0 - 901, 1530, 0 - 1830) (132, 1700, 195) (429, 590, 496);
+  right = box put left (971, 1530, 0 - 1830) (132, 1700, 195) (429, 590, 496);
+  if open then
+    produce = orb put right (640, 1090, 0 - 1030) (219, 155, 214) (912, 551, 307);
+    orb put produce (60, 1110, 0 - 1080) (245, 172, 254) (502, 719, 362)
+  else box put right (35, 1580, 0 - 1480) (1750, 1150, 208) (538, 494, 415).
+
+garden put es open =
+  mast = box put es (Lv.liftX, 2240, 0 - 1370) (525, 3720, 522) (378, 458, 446);
+  crown = box put mast (Lv.liftX, 4010, 0 - 1130) (2250, 234, 930) (575, 661, 520);
+  rail = box put crown (17900, Lv.gardenTop + 540, 0 - 2300) (6600, 146, 190) (468, 619, 536);
+  planter = box put rail (18300, Lv.gardenTop + 303, 0 - 1560) (2340, 610, 730) (608, 428, 311);
+  shrubs = orb put planter (18200, Lv.gardenTop + 780, 0 - 1580) (1120, 527, 432) (509, 767, 491);
+  green = if open then (547, 917, 671) else (902, 735, 360);
+  orb put shrubs (Lv.liftX, 3925, 0 - 626) (186, 172, 132) green.
+
+windTower put es x =
+  post = box put es (x, 2200, 0 - 4600) (445, 4300, 640) (445, 548, 489);
+  hub = orb put post (x, 4190, 0 - 4070) (425, 416, 550) (857, 647, 374);
+  across = box put hub (x, 4190, 0 - 3880) (3020, 218, 159) (545, 737, 664);
+  box put across (x, 4190, 0 - 3890) (221, 2870, 145) (731, 846, 715).

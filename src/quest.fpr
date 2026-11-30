@@ -1,4 +1,5 @@
 # Bellroot's repair job and the objects the player can interact with.
+Pr = use "prelude".
 L = use "std/list".
 M = use "std/math".
 O = use "std/option".
@@ -24,7 +25,15 @@ prompt m kind = case kind of
   | Lv.RelayCase -> "Recover the tram relay"
   | Lv.PumpControls -> if m.valveOpen and m.quest != Md.Restored then "Fit the tram relay" else "Inspect the pump controls"
   | Lv.ReturnValve -> if m.valveOpen then "Check the return valve" else "Open the return valve"
-  | Lv.Tram -> if m.quest == Md.Restored then "Ride the tram" else "Inspect the tram stop".
+  | Lv.DashPost -> if m.lvl >= 4 then "Review Dash instructions" else "Read the maintenance drill"
+  | Lv.GlassTram -> tramPrompt m
+  | Lv.Keeper -> "Talk to Mirel"
+  | Lv.LiftControl -> if m.liftY != m.liftTarget then "Lift in motion" else "Operate the lift"
+  | Lv.GardenRelay -> if m.liftJob == Md.Fixed then "Inspect the lift relay" else "Restore the freight lift"
+  | Lv.RoofCache -> if m.roofFound then "Read the greenhouse ledger" else "Inspect the greenhouse cache"
+  | Lv.Tram -> tramPrompt m.
+
+tramPrompt m = if m.quest == Md.Restored then "Choose a tram destination" else "Check tram service".
 
 say message m = { m | message = message, messageUntil = m.ms + 6500 }.
 whereNext m = case m.quest of
@@ -38,8 +47,17 @@ whereNext m = case m.quest of
                    else if m.valveOpen then "Return west to the pump controls and fit the relay."
                    else if m.machineDown then "Cross the gap. Open the return valve on the catwalk to the east."
                    else "Take the relay to the Lantern Pump. Use Burst when the machine winds up."
-  | Md.Restored -> if m.glove then "Tram running. Explore the Railworks or ride the line."
-                   else "Tram running. Visit Iona for a workshop upgrade.".
+  | Md.Restored ->
+      case m.area of
+          Lv.Glasswind -> if m.lvl < 4 then "Read the maintenance drill beside the stop."
+                          else liftObjective m
+        | _ -> "Tram running. Choose a destination at any tram stop.".
+
+liftObjective m = case m.liftJob of
+    Md.Waiting -> "Talk to Mirel at the market about the stalled freight lift."
+  | Md.Assigned -> "Take the service lift east and clear the garden landing."
+  | Md.Cleared -> "Use the garden relay to restore the freight lift."
+  | Md.Fixed -> "Freight lift running. The garden landing and market are connected.".
 
 viaductHint m =
   if m.px >= Lv.viaductFoot - 3200 and m.px < Lv.signalX + 1300 then
@@ -68,18 +86,68 @@ useSite m (Lv.Site kind _ _) = case kind of
       else if not m.valveOpen then (say "No return flow. Take either brass ladder in the east gallery to reach the valve." m, Nil)
       else (say "The tram signal turns green. Take the tram back to Bellroot."
                 { m | quest = Md.Restored }, ["level"])
-  | Lv.Tram ->
-      if m.quest != Md.Restored then (say "Tram service suspended. Restore the Lantern Pump." m, Nil)
-      else (case m.area of
-        Lv.Station -> (say "Lantern Pump" (Md.enter Lv.Pump 6300 m), ["travel"])
-      | _ -> (say "Welcome back to Bellroot." (Md.enter Lv.Station 2600 m), ["travel"])).
+  | Lv.DashPost ->
+      if m.lvl >= 4 then (say "Face the charge and tap E. Strike after the Track Ram slides to a stop." m, Nil)
+      else award "Maintenance drill complete. Dash with E on solid ground." m m Xp.third
+  | Lv.RoofCache ->
+      if m.roofFound then (say "The ledger records the market's first wind-powered lift." m, Nil)
+      else award "Roof discovery: a brass governor. Take it to Iona for faster Dash recovery."
+                 m { m | roofFound = True } 12
+  | Lv.Keeper -> keeper m
+  | Lv.LiftControl -> liftControl m
+  | Lv.GardenRelay ->
+      if m.liftJob == Md.Fixed then (say "Freight service is running again." m, Nil)
+      else if m.liftJob != Md.Cleared then (say "The Track Ram is blocking the service rail." m, Nil)
+      else (say "Lift restored. The market can get fresh produce from the garden again."
+                { m | liftJob = Md.Fixed }, ["level"])
+  | Lv.GlassTram -> openTram m (m.area == Lv.Pump)
+  | Lv.Tram -> openTram m False.
+
+openTram m east =
+  if m.quest != Md.Restored then (say "Tram service suspended. Restore the Lantern Pump." m, Nil)
+  else ({ m | tramOpen = True, tramSecond = east, down = [Pr.kInteract], vx = 0,
+              jumpFor = 0, dashRequest = False, slashFor = 0, burstFor = 0 }, Nil).
+
+tramOptions Lv.Station = (Lv.Pump, Lv.Glasswind).
+tramOptions Lv.Pump = (Lv.Station, Lv.Glasswind).
+tramOptions _ = (Lv.Pump, Lv.Station).
+
+boardTram m =
+  (first, second) = tramOptions m.area;
+  destination = if m.tramSecond then second else first;
+  arrive = case destination of
+      Lv.Station -> 2600
+    | Lv.Pump -> if m.area == Lv.Glasswind then 9000 else 6300
+    | _ -> Lv.safeX destination;
+  (say (Lv.name destination) (Md.enter destination arrive { m | down = [Pr.kInteract] }), ["travel"]).
+
+keeper m = case m.liftJob of
+    Md.Waiting -> (say "Mirel: The garden lift is stalled. Take the slow service platform east and check the landing."
+                  { m | liftJob = Md.Assigned }, ["pickup"])
+  | Md.Assigned -> (say "Mirel: Step onto the brass lift deck and press F. The garden relay is at the top." m, Nil)
+  | Md.Cleared -> (say "Mirel: With the landing clear, the garden relay can restore the lift." m, Nil)
+  | Md.Fixed -> (say "Mirel: Fresh produce is coming down again. The market stall is open." m, Nil).
+
+liftControl m =
+  top = if atHeight m Lv.gardenTop then Lv.gardenTop else Lv.groundTop;
+  if m.liftJob == Md.Waiting then (say "Talk to Mirel at the market before using the service lift." m, Nil)
+  else if m.liftY != m.liftTarget then (m, Nil)
+  else if m.liftY != top then (say "Calling the platform." { m | liftTarget = top }, ["travel"])
+  else if M.abs (m.px - Lv.liftX) >= Lv.liftWidth / 2 - 100
+       then (say "Step onto the brass deck and press F." m, Nil)
+  else
+    next = if top == Lv.gardenTop then Lv.groundTop else Lv.gardenTop;
+    (say "Lift departing." { m | liftTarget = next }, ["travel"]).
 
 mechanic m = case m.quest of
     Md.Unmet ->
       award "Iona: Our tram is stranded. Bring the relay to the Lantern Pump."
           m { m | quest = Md.Looking } 20
   | _ ->
-      if m.teeth >= 2 and not m.glove then
+      if m.roofFound and not m.dashBoots then
+        (say "Iona: This brass governor fits your boots. Dash recovers faster now."
+             { m | dashBoots = True }, ["level"])
+      else if m.teeth >= 2 and not m.glove then
         (say "Iona: Copper teeth fit this glove. Burst now covers a wider area."
              { m | teeth = m.teeth - 2, glove = True }, ["level"])
       else if m.glove then (say "Iona: Try your glove on the upper Railworks path." m, Nil)

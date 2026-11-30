@@ -28,6 +28,7 @@ view m = Game.layers (Sn.world m) (Ui.ui m).
 # a cue is a riff from std's sound vocabulary; the variation the game passes is
 # its clock, so hammering one key never plays the same tone twice
 cue name variation = Sfx.playVar variation (riff name).
+riff "dash" = Sfx.pick.
 riff "slash" = Sfx.attack.
 riff "burst" = Sfx.shot.
 riff "hit" = Sfx.hit.
