@@ -1,0 +1,7 @@
+// The base rests at road level. Branches meet the tapered trunk inside the bark.
+foot = ⎏ 7 0.24 0.19
+stem = ζ 0.79 (⏢ 0.34 0.30 0.19 0.18 1.48)
+west = χ -0.045 (ζ 1.09 (ϕ -31 (⏢ 0.19 0.18 0.09 0.085 0.93)))
+east = χ 0.044 (ζ 1.21 (ϕ 36 (⏢ 0.21 0.19 0.10 0.09 1.05)))
+fork = ψ -0.055 (ζ 1.21 (θ 32 (⏢ 0.17 0.16 0.09 0.08 0.82)))
+main = foot ⊕ stem ⊕ west ⊕ east ⊕ fork

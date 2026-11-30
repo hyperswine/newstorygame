@@ -1,0 +1,6 @@
+// Z is up. The local origin is the middle of the courier's coat.
+hem = poly -0.21 -0.12 0.17 -0.16 0.24 -0.08 0.23 0.09 0.11 0.18 -0.15 0.15 -0.24 0.06 -0.25 -0.07
+waist = ⬈ 0.88 0.9 1 hem
+shoulders = ⬈ 1.22 1.13 1 hem
+neckline = ⬈ 0.64 0.74 1 hem
+main = loft -0.28 hem -0.11 waist 0.16 shoulders 0.27 neckline

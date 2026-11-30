@@ -408,6 +408,13 @@ main =
   _ = checkClass "the scene has the level, the props and the player" (n5 > 60);
   _ = checkClass "the same model builds the same scene" (sceneCount (sceneDyns (Sn.world s40)) == n5);
   _ = checkClass "the scene has the player in it" (sceneHasPlayer w5 s40.px);
+  _ = checkClass "outdoor frames use the baked coat, clouds and leaves"
+      (sceneHasMesh "courier_coat" w5 and sceneHasMesh "wind_cloud" w5 and sceneHasMesh "ember_leaf" w5);
+  moving = sceneDyns (Sn.world { s40 | ms = s40.ms + 700 });
+  _ = checkClass "clouds move with the scene clock" (cloudPosition w5 != cloudPosition moving);
+  effect = sceneDyns (Sn.world { s40 | fx = [Md.Slash s40.px s40.py 1 3 200] });
+  _ = checkClass "slash uses a layered stroke and sparks"
+      (sceneHasMesh "blade_trail" effect and sceneHasMesh "effect_spark" effect);
   # ---- determinism ----
   (d1, _) = Gm.init 0;
   (d2, _) = Gm.init 0;
@@ -482,6 +489,19 @@ sceneHasPlayer es px = case es of
   | Sn.Ent mesh (x, y, z) yaw scale col :: more ->
       if x == px and y == 860 then True else sceneHasPlayer more px
   | e :: more -> sceneHasPlayer more px.
+
+sceneHasMesh : String -> (es : List Sn.Gfx | measure es) -> Bool .
+sceneHasMesh wanted es = case es of
+    Nil -> False
+  | Sn.Ent mesh _ _ _ _ :: more -> if mesh == wanted then True else sceneHasMesh wanted more
+  | Sn.Tilted mesh _ _ _ _ :: more -> if mesh == wanted then True else sceneHasMesh wanted more
+  | _ :: more -> sceneHasMesh wanted more.
+
+cloudPosition : (es : List Sn.Gfx | measure es) -> Int .
+cloudPosition es = case es of
+    Nil -> 0
+  | Sn.Ent mesh (x, _, _) _ _ _ :: more -> if mesh == "wind_cloud" then x else cloudPosition more
+  | _ :: more -> cloudPosition more.
 
 sameMobs a b = case a of
     Nil -> (case b of Nil -> True | y :: more -> False)

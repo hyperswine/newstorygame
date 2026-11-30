@@ -16,12 +16,13 @@ Run = use "mods/gamerun".
 Sfx = use "mods/sfx".
 Ramp = use "../models/ramp/ramp".
 Gear = use "../models/gear/gear".
+Art = use "../models/art/art".
 Gm = use "game".
 Sn = use "scene".
 Ui = use "ui".
 
 models : List (String, String) .
-models = Ramp.meshes + Gear.meshes.
+models = Ramp.meshes + Gear.meshes + Art.meshes.
 
 view m = Game.layers (Sn.world m) (Ui.ui m).
 

@@ -64,17 +64,15 @@ props = [Prop 0 (0 - 19000) (0 - 3200) 110 160 60,
 House = Type (House x z).
 houses = [House (0 - 16500) (0 - 1400), House 2500 (0 - 1500), House 15500 (0 - 1300)].
 
-# clouds drift right and wrap: (x, y, z, speed milli/s, width)
-Cloud = Type (Cloud x y z speed).
-clouds = [Cloud (0 - 8000) 6500 (0 - 6000) 320,
-          Cloud 6000 7200 (0 - 7000) 250,
-          Cloud 18000 6800 (0 - 5500) 380,
-          Cloud (0 - 16000) 7500 (0 - 6500) 300].
-
-# leaves: a fixed count, each with its own phase, so the fall is footage
-# and not state (x drift and y fall are functions of the clock)
-leafCount = 18.
-
+# Two layers pass behind all outdoor levels. The nearer clouds move faster.
+Cloud = Type (Cloud x y z speed width).
+clouds = [Cloud (0 - 26600) 4650 (0 - 12300) 560 3600,
+          Cloud (0 - 9850) 5450 (0 - 17200) 270 4700,
+          Cloud (0 - 1100) 4820 (0 - 11100) 630 3450,
+          Cloud 11800 6190 (0 - 20800) 240 5700,
+          Cloud 22400 5300 (0 - 13200) 490 4050,
+          Cloud 35200 6020 (0 - 18400) 305 5050,
+          Cloud (0 - 37600) 5670 (0 - 18100) 260 5100].
 # One map supplies both collision and authored scenery to the normal game.
 Area = Type (Station | Railworks | Pump | Glasswind).
 name Station = "Bellroot Station".

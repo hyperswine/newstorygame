@@ -13,7 +13,9 @@ prototype `25d-platformer-prototype.html`, kept in the same shape: one model, on
 
 Needs a QOS Portable SDK whose `std/game` has the `KeysUp` subscription (key releases,
 [docs/2026-11-23-KEY-RELEASE.md](https://github.com/hyperswine/fprisc/blob/main/docs/2026-11-23-KEY-RELEASE.md)),
-and `qos.toml` pins 0.6.1. Tested on macOS ARM64.
+and `qos.toml` requires 0.6.5 or later in the 0.6 series. Tested on macOS ARM64.
+If the signed index has yet to offer 0.6.5, use a local 0.6.5 SDK archive
+with `qosmeta install --archive PATH`.
 
 ```sh
 brew install hyperswine/tap/fprisc hyperswine/tap/qos-portable   # fprisc provides sol
@@ -22,6 +24,21 @@ cd newstorygame
 qos build
 qos run
 ```
+
+## Visual assets
+
+The courier's coat and cap, Iona's helmet, Track Ram armor and horns,
+branching trunks, cloud banks, leaves, slash trails and spark shards are authored in `models/art/*.coscad`.
+`models/art/art.fpr` is the generated mesh registry. Like Terra II, New Story
+embeds it as named triangle meshes and supplies transforms and colors in its
+scene. Builds use the generated module directly.
+
+To regenerate after editing a model, run `scripts/bake-art.sh` with CoScad
+1.6 or later and Sol. The script uses `../qos/tools/mkmesh.sol`; set
+`QOS_SRC` if the QOS checkout lives elsewhere and `COSCAD` if using a
+checkout-built CoScad binary.
+
+## Controls
 
 Use Left and Right to walk, Up and Down to climb, and **Space** to jump.
 Press **Up** at a map exit to travel, or **F** to interact with people, objects,

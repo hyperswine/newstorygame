@@ -1,0 +1,3 @@
+// An elongated tapered shard for sparks and the Burst core.
+cross = poly -0.48 0 -0.20 -0.12 0.11 -0.15 0.58 0 0.11 0.15 -0.20 0.12
+main = loft -0.14 (⬈ 0.23 0.23 1 cross) 0 cross 0.14 (⬈ 0.23 0.23 1 cross)
