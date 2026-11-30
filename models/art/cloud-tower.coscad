@@ -1,0 +1,6 @@
+// An asymmetric cloud bank with a high crown to the west.
+round = poly 0.37 0 0.307 0.18 0.15 0.33 -0.055 0.37 -0.26 0.26 -0.365 0.065 -0.33 -0.15 -0.17 -0.30 0.055 -0.335 0.275 -0.215
+base = loft -0.16 (⬈ 0.68 0.75 1 round) -0.06 (⬈ 1.73 0.94 1 round) 0.18 (⬈ 1.48 0.85 1 round) 0.27 (⬈ 0.81 0.55 1 round)
+peak = χ -0.18 (loft 0.01 (⬈ 0.65 0.68 1 round) 0.32 round 0.51 (⬈ 0.79 0.8 1 round) 0.66 (⬈ 0.38 0.45 1 round))
+billow = χ 0.41 (ζ 0.025 (⬈ 0.77 0.77 0.62 peak))
+main = base ⊕ peak ⊕ billow

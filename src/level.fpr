@@ -64,15 +64,16 @@ props = [Prop 0 (0 - 19000) (0 - 3200) 110 160 60,
 House = Type (House x z).
 houses = [House (0 - 16500) (0 - 1400), House 2500 (0 - 1500), House 15500 (0 - 1300)].
 
-# Two layers pass behind all outdoor levels. The nearer clouds move faster.
-Cloud = Type (Cloud x y z speed width).
-clouds = [Cloud (0 - 26600) 4650 (0 - 12300) 560 3600,
-          Cloud (0 - 9850) 5450 (0 - 17200) 270 4700,
-          Cloud (0 - 1100) 4820 (0 - 11100) 630 3450,
-          Cloud 11800 6190 (0 - 20800) 240 5700,
-          Cloud 22400 5300 (0 - 13200) 490 4050,
-          Cloud 35200 6020 (0 - 18400) 305 5050,
-          Cloud (0 - 37600) 5670 (0 - 18100) 260 5100].
+# High streamers, towering banks and lower scattered clouds use two depths.
+Cloud = Type (Cloud kind x y z speed width).
+clouds = [Cloud 1 (0 - 33800) 7000 (0 - 17900) 380 6850,
+          Cloud 2 (0 - 18500) 8180 (0 - 23900) 265 8450,
+          Cloud 0 (0 - 10100) 6700 (0 - 14100) 520 6500,
+          Cloud 1 3500 6800 (0 - 15900) 455 6300,
+          Cloud 2 13400 8980 (0 - 25300) 238 9300,
+          Cloud 0 23900 7470 (0 - 16800) 405 6950,
+          Cloud 1 36300 8360 (0 - 21500) 318 7450,
+          Cloud 2 47600 7690 (0 - 20800) 286 8100].
 # One map supplies both collision and authored scenery to the normal game.
 Area = Type (Station | Railworks | Pump | Glasswind).
 name Station = "Bellroot Station".

@@ -1,0 +1,54 @@
+# Exposed faces below wide ground slabs. Level platforms still own collision.
+Lv = use "level".
+
+piece put es mesh pos size (r,g,b) =
+  put es mesh pos 0 size (r,g,b,1000).
+
+band put es x y w d h color =
+  piece put es "cube" (x,y - h / 2,0 - d / 2) (w,h,d) color.
+
+colors Lv.Station = ((460,319,207),(337,334,301),(212,253,269)).
+colors Lv.Railworks = ((409,292,176),(381,329,270),(235,253,246)).
+colors Lv.Pump = ((327,321,357),(276,325,356),(178,223,270)).
+colors Lv.Glasswind = ((532,362,247),(450,387,308),(292,305,338)).
+
+ground put area x top w d h es =
+  (soil, shale, bedrock) = colors area;
+  soilDepth = h * 20 / 100;
+  shaleDepth = h * 38 / 100;
+  strata = band put es x top w d soilDepth soil;
+  stone = band put strata x (top - soilDepth) w d shaleDepth shale;
+  base = band put stone x (top - soilDepth - shaleDepth) w d (h - soilDepth - shaleDepth) bedrock;
+  details put area top (x + w / 2) (x - w / 2 + 1830) 0 base.
+
+detailTint Lv.Pump = ((442,397,413),(365,459,468),(323,556,587)).
+detailTint Lv.Railworks = ((554,382,215),(456,478,406),(284,547,509)).
+detailTint Lv.Glasswind = ((643,464,327),(520,483,462),(286,585,555)).
+detailTint Lv.Station = ((569,404,272),(421,452,398),(263,505,529)).
+
+details : _ -> _ -> Int -> (end : Int) -> (x : Int | measure (end - x)) -> Int -> _ -> _ .
+details put area top end x index es =
+  if x + 1380 >= end then es
+  else
+    (clay, stone, water) = detailTint area;
+    drift = (index * 457) % 490;
+    soil = piece put es "cutaway_vein" (x,top - 1080 + drift / 2,28) (3100 + drift,790,220) clay;
+    gravel = piece put soil "cutaway_chip" (x - 850,top - 1500 - drift,38) (415 + drift,372,238) stone;
+    seam = piece put gravel "cutaway_vein" (x + 110,top - 3350 - drift / 2,28) (2950 + drift,1120,230) stone;
+    low = piece put seam "cutaway_chip" (x - 760,top - 3980 + drift,44) (1270,1050,355) (280,323,347);
+    face = if index % 3 == 1 then pipe put low (x + 369 + drift / 2) (top - 2120 + drift / 3) (850 + drift / 2) area
+           else pool put low (x + 280 + drift / 2) (top - 2460 - drift / 2) water;
+    details put area top end (x + 4550) (index + 1) face.
+
+pipe put es x y size area =
+  metal = if area == Lv.Pump then (519,664,730) else (769,488,278);
+  brace = piece put es "cutaway_chip" (x,y,33) (size * 26 / 10,size * 22 / 10,230) (285,315,321);
+  bore = piece put brace "disc" (x,y,68) (size * 49 / 100,size * 49 / 100,1000) (93,145,154);
+  ring = piece put bore "pipe_section" (x,y,115) (size,size,465) metal;
+  piece put ring "cutaway_vein" (x,y - size / 5,157) (size * 56 / 100,size / 4,90) (352,623,637).
+
+pool put es x y water =
+  basin = piece put es "cutaway_vein" (x,y - 150,30) (2420,1900,260) (226,369,400);
+  seep = piece put basin "cutaway_vein" (x + 40,y - 204,68) (1780,840,250) water;
+  glint = piece put seep "cube" (x + 201,y - 116,70) (890,30,25) (509,711,707);
+  piece put glint "cube" (x - 289,y - 230,76) (460,24,24) (427,642,680).

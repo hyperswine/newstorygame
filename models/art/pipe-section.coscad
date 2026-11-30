@@ -1,0 +1,4 @@
+// Buried conduit exposed end-on, with a wider collar over the pipe wall.
+sleeve = ⊚ 0.50 0.382 0.23
+collar = ζ 0.11 (⊚ 0.56 0.381 0.15)
+main = θ 90 (sleeve ⊕ collar)

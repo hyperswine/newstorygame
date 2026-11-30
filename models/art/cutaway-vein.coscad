@@ -1,0 +1,3 @@
+// Uneven seam of packed soil, shale, or water as seen on the exposed face.
+seam = poly -0.50 -0.12 -0.32 -0.20 -0.14 -0.10 0.11 -0.16 0.31 -0.10 0.50 0.01 0.33 0.10 0.10 0.15 -0.11 0.08 -0.31 0.17 -0.47 0.08
+main = θ 90 (⮕ 0.018 seam)

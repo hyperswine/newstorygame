@@ -19,17 +19,29 @@ Lv = use "level".
 Md = use "model".
 Q = use "quest".
 Scenery = use "scenery".
+Cut = use "cutaway".
 
 # the walker's positional contract: 4 fields, then 5
 Gfx = Type (Scene statics dynamics lights camera
             | Ent mesh pos yaw scale color
             | Tilted mesh pos angles scale color).
 
-# (sun position, sun colour), then (sky = clear and fog colour, ambient)
-lights Lv.Station = [((8000, 15000, 10000), (950, 880, 740)), ((545, 720, 800), (410, 425, 475))].
-lights Lv.Railworks = [((8000, 15000, 10000), (850, 880, 660)), ((390, 580, 565), (345, 415, 420))].
-lights Lv.Glasswind = [((5600, 14000, 9000), (1000, 921, 742)), ((710, 804, 835), (425, 497, 530))].
-lights Lv.Pump = [((1000, 12000, 11000), (865, 805, 705)), ((235, 255, 415), (355, 370, 530))].
+# Sun and ambient cross-fade over roughly 25 seconds. The pump uses its own
+# fixed interior light. Camera and game clock remain independent of the sky.
+daylight ms = 805 + Pr.sinM (ms / 4 + 1200) * 195 / 1000.
+
+skyLight ms pos (r,g,b) (sr,sg,sb) (ar,ag,ab) =
+  strength = daylight ms;
+  shade = 1000 - strength;
+  sun = (r * strength / 1000,g * strength / 1000,b * strength / 1000);
+  fog = (sr - shade / 6,sg - shade / 7,sb - shade / 10);
+  ambient = (ar - shade / 9,ag - shade / 11,ab - shade / 15);
+  [(pos,sun),(fog,ambient)].
+
+lights Lv.Station ms = skyLight ms (8000,15000,10000) (980,910,765) (565,735,824) (455,477,527).
+lights Lv.Railworks ms = skyLight ms (8000,15000,10000) (945,935,746) (426,619,604) (411,470,471).
+lights Lv.Glasswind ms = skyLight ms (5600,14000,9000) (1000,950,789) (727,824,865) (470,531,569).
+lights Lv.Pump _ = [((1000,12000,11000),(865,805,705)),((235,255,415),(355,370,530))].
 
 # Keep the play plane close enough to read the character's facing and
 # telegraphs. Aim above the feet to leave space for the upper routes.
@@ -43,8 +55,8 @@ cameraOf m =
   ((m.cam, camY + rise, camZ), (m.cam, lookY + rise, 0), fov).
 
 world m =
-  fixed = platEnts (Lv.platforms m.area) (Scenery.decorate ent m Nil);
-  es0 = if m.area == Lv.Glasswind then platEnts [Lv.liftDeck (m.liftY + 18)] fixed else fixed;
+  fixed = platEnts m.area (Lv.platforms m.area) (Scenery.decorate ent m Nil);
+  es0 = if m.area == Lv.Glasswind then platEnts m.area [Lv.liftDeck (m.liftY + 18)] fixed else fixed;
   es1 = rampEnts (Lv.slopes m.area) es0;
   es2 = ladderEnts (Lv.climbs m.area) es1;
   es3 = propEnts m (Lv.plants m.area) es2;
@@ -54,7 +66,7 @@ world m =
   es8 = mobEnts m m.mobs es7;
   es9 = lootEnts m m.loot es8;
   es10 = fxEnts m m.fx es9;
-  Scene Nil (siteEnts m (Lv.sites m.area) (exitEnts (Lv.exits m.area) es10)) (lights m.area) (cameraOf m).
+  Scene Nil (siteEnts m (Lv.sites m.area) (exitEnts (Lv.exits m.area) es10)) (lights m.area m.ms) (cameraOf m).
 
 # ---- entity helpers ------------------------------------------------------------
 c4 : Int -> Int -> Int -> Int -> (Int, Int, Int, Int) .
@@ -182,16 +194,17 @@ mechanicEnt x face es =
   tip1 = part fork a "cube" (0 - 355, 924, 83) (65, 140, 107) (opaque 690 755 820);
   part tip1 a "cube" (0 - 215, 924, 83) (65, 140, 107) (opaque 690 755 820).
 
-platEnts : (ps : List _ | measure ps) -> _ -> _ .
-platEnts ps es = case ps of
+platEnts : _ -> (ps : List _ | measure ps) -> _ -> _ .
+platEnts area ps es = case ps of
     Nil -> es
   | Lv.Plat x top w d h cr cg cb :: more ->
       cap = 116;
       body = h - cap;
-      rock = ent es "cube" (x, top - cap - body / 2, 0 - d / 2) 0 (w, body, d) (opaque cr cg cb);
+      rock = if h >= 5000 then Cut.ground ent area x (top - cap) w d body es
+             else ent es "cube" (x, top - cap - body / 2, 0 - d / 2) 0 (w, body, d) (opaque cr cg cb);
       ledge = ent rock "cube" (x, top - cap / 2, 0 - d / 2) 0 (w, cap, d + 68)
         (opaque (M.min 1000 (cr + 133)) (M.min 1000 (cg + 140)) (M.min 1000 (cb + 120)));
-      platEnts more ledge.
+      platEnts area more ledge.
 
 
 rampEnts : (rs : List _ | measure rs) -> _ -> _ .
@@ -276,15 +289,17 @@ houseEnts hs es = case hs of
 cloudEnts : _ -> (cs : List _ | measure cs) -> _ -> _ .
 cloudEnts m cs es = case cs of
     Nil -> es
-  | Lv.Cloud x y z speed width :: more ->
-      span = 88000;
+  | Lv.Cloud kind x y z speed width :: more ->
+      span = 108000;
       travel = x + span / 2 + speed * m.ms / 1000;
       cx = (travel % span + span) % span - span / 2;
       sway = Pr.sinM (m.ms / 6 + x) * 120 / 1000;
       far = z < 0 - 16000;
-      color = if far then c4 912 970 1000 660 else c4 1000 988 937 960;
-      height = if far then width * 47 / 100 else width * (60 + (y / 70) % 15) / 100;
-      shape = ent es "wind_cloud" (cx, y + sway, z) (x / 18) (width, height, width * 42 / 100) color;
+      alpha = if far then 360 else if kind == 1 then 550 else 465;
+      color = if far then c4 932 973 1000 alpha else c4 1000 985 941 alpha;
+      height = if kind == 1 then width * 57 / 100 else width * 47 / 100;
+      mesh = if kind == 1 then "cloud_tower" else if kind == 2 then "cloud_stream" else "wind_cloud";
+      shape = ent es mesh (cx, y + sway, z) (x / 32) (width, height, width * 38 / 100) color;
       cloudEnts m more shape.
 
 # Leaves start under the canopy and drift along different cycles. All motion

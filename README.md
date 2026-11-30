@@ -33,6 +33,10 @@ branching trunks, cloud banks, leaves, slash trails and spark shards are authore
 embeds it as named triangle meshes and supplies transforms and colors in its
 scene. Builds use the generated module directly.
 
+Outdoor scenes use translucent cloud banks with three silhouettes and a
+gradually changing sun. Deep ground slabs show soil, shale, bedrock, water
+pockets and buried pipe ends below the playable surface.
+
 To regenerate after editing a model, run `scripts/bake-art.sh` with CoScad
 1.6 or later and Sol. The script uses `../qos/tools/mkmesh.sol`; set
 `QOS_SRC` if the QOS checkout lives elsewhere and `COSCAD` if using a

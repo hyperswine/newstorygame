@@ -412,6 +412,12 @@ main =
       (sceneHasMesh "courier_coat" w5 and sceneHasMesh "wind_cloud" w5 and sceneHasMesh "ember_leaf" w5);
   moving = sceneDyns (Sn.world { s40 | ms = s40.ms + 700 });
   _ = checkClass "clouds move with the scene clock" (cloudPosition w5 != cloudPosition moving);
+  _ = checkClass "outdoor skies have three cloud silhouettes"
+      (sceneHasMesh "cloud_tower" w5 and sceneHasMesh "cloud_stream" w5 and sceneHasMesh "wind_cloud" w5);
+  _ = checkClass "deep terrain exposes veins, rock and pipe sections"
+      (sceneHasMesh "cutaway_vein" w5 and sceneHasMesh "cutaway_chip" w5 and sceneHasMesh "pipe_section" w5);
+  _ = checkClass "daylight waxes and wanes without changing the indoor lights"
+      (Sn.daylight 1500 > Sn.daylight 14500 and Sn.lights Lv.Pump 1500 == Sn.lights Lv.Pump 14500);
   effect = sceneDyns (Sn.world { s40 | fx = [Md.Slash s40.px s40.py 1 3 200] });
   _ = checkClass "slash uses a layered stroke and sparks"
       (sceneHasMesh "blade_trail" effect and sceneHasMesh "effect_spark" effect);
