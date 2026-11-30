@@ -14,6 +14,8 @@ Pr = use "../src/prelude".
 Sv = use "../src/save".
 M = use "std/math".
 Md = use "../src/model".
+L = use "std/list".
+O = use "std/option".
 Wd = use "../src/world".
 Gm = use "../src/game".
 Sn = use "../src/scene".
@@ -234,6 +236,109 @@ checkRoof start boot =
       (hasMobPose Md.Recover stopped.mobs and Md.minLiveHp stopped.mobs 3 == 1 and stopped.health == airborne.health);
   Unit.
 
+# ---- refill and combat juice ----------------------------------------------------
+westRail = 0 - 21700.
+
+replaceHome : (mobs : List _ | measure mobs) -> _ -> List _ .
+replaceHome mobs next = case mobs of
+    Nil -> [next]
+  | mob :: more -> if mob.home == next.home then next :: more else mob :: replaceHome more next.
+
+strikeDown m mob =
+  case Wd.hurt m mob (M.max 1 mob.hp) 0 of
+      (m2, mob2, _) -> { m2 | mobs = replaceHome m2.mobs mob2 }.
+
+clearPack m = clearGo m m.mobs.
+clearGo : _ -> (mobs : List _ | measure mobs) -> _ .
+clearGo m mobs = case mobs of
+    Nil -> m
+  | mob :: more -> clearGo (if mob.hp > 0 then strikeDown m mob else m) more.
+
+countLive : (mobs : List _ | measure mobs) -> Int .
+countLive mobs = case mobs of
+    Nil -> 0
+  | mob :: more -> (if mob.hp > 0 then 1 else 0) + countLive more.
+
+hasHome : (mobs : List _ | measure mobs) -> Int -> Bool .
+hasHome mobs home = case mobs of
+    Nil -> False
+  | mob :: more -> if mob.hp > 0 and mob.home == home then True else hasHome more home.
+
+tooClose m = nearLive m.mobs m.px.
+nearLive : (mobs : List _ | measure mobs) -> Int -> Bool .
+nearLive mobs px = case mobs of
+    Nil -> False
+  | mob :: more ->
+      if mob.hp > 0 and M.abs (mob.mx - px) < Md.refillClear then True else nearLive more px.
+
+hasPopAmount : (fs : List _ | measure fs) -> Int -> Bool .
+hasPopAmount fs n = case fs of
+    Nil -> False
+  | Md.Pop _ _ amount _ :: more -> if amount == n then True else hasPopAmount more n
+  | _ :: more -> hasPopAmount more n.
+
+firstPop fs = case fs of
+    Nil -> (0, 0, 0, 0)
+  | Md.Pop x y amount life :: _ -> (x, y, amount, life)
+  | _ :: more -> firstPop more.
+
+samePop a b =
+  (ax, ay, aa, al) = firstPop a;
+  (bx, by, ba, bl) = firstPop b;
+  ax == bx and ay == by and aa == ba and al == bl.
+
+waitRefill m = frames (Md.refillDelay / Wd.dt + 4) m.
+
+checkRespawn home =
+  idle = waitRefill home;
+  _ = checkClass "Bellroot Station never spawns" (count idle.mobs == 0 and count idle.refill == 0);
+  west = { (clearPack (Md.enter Lv.Railworks westRail home)) | px = westRail, cam = westRail };
+  _ = checkClass "clearing the Railworks schedules a refill for each post" (count west.refill == 4);
+  filled = waitRefill west;
+  _ = checkClass "a cleared Railworks refills after the delay" (countLive filled.mobs == 3);
+  _ = checkClass "refills never land within the clear distance of the player"
+      (not (tooClose filled) and not (hasHome filled.mobs (0 - 18100)));
+  # -12000 is 6100 west of the remaining post at -18100, and stays clear of it.
+  released = frames 4 { filled | px = 0 - 12000, cam = 0 - 12000 };
+  _ = checkClass "a pending post refills once the player has moved away"
+      (countLive released.mobs == 4 and hasHome released.mobs (0 - 18100) and
+       M.abs ((0 - 18100) - released.px) >= Md.refillClear);
+  pump0 = Md.enter Lv.Pump (Lv.safeX Lv.Pump) { home | quest = Md.Carrying, lvl = 3, xpNext = 1 };
+  down = waitRefill (clearPack pump0);
+  _ = checkClass "the pump machine is a one-off and does not respawn"
+      (pump0.machineDown == False and down.machineDown and countLive down.mobs == 0 and count down.refill == 0);
+  garden = Md.enter Lv.Glasswind (Lv.safeX Lv.Glasswind) { home | quest = Md.Restored, liftJob = Md.Assigned };
+  ram = case L.find (fn mob -> mob.kind == Md.Ram and mob.base == Lv.gardenTop) garden.mobs of
+      O.Some mob -> mob
+    | O.None -> Md.enemy Md.Ram 17300 Lv.gardenTop 0 630 491 310;
+  afterGarden = waitRefill (strikeDown garden ram);
+  _ = checkClass "the garden Track Ram does not refill after it is cleared"
+      (not (hasHome afterGarden.mobs 17300));
+  Unit.
+
+checkJuice home =
+  sample = frontMob (Md.enter Lv.Railworks Md.startX home);
+  blow m = case castUntilHit (press m Pr.kSlash) of (hit, _) -> hit;
+  a = blow sample;
+  b = blow sample;
+  laterA = frames 12 a;
+  laterB = frames 12 b;
+  _ = checkClass "a successful slash starts hitstop and a damage number"
+      (a.hitStop == Md.hitStopLight and hasPopAmount a.fx 1);
+  _ = checkClass "hitstop does not break determinism"
+      (a.hitStop == b.hitStop and a.shake == b.shake and a.ms == b.ms and samePop a.fx b.fx and
+       laterA.px == laterB.px and laterA.hitStop == laterB.hitStop and sameMobs laterA.mobs laterB.mobs);
+  learner = frontMob { sample | lvl = 2, xpNext = 54 };
+  target = { (Md.enemy Md.Beetle (learner.px + 750) 400 3000 760 415 210) | hp = 6 };
+  (opening, _) = castUntilHit (press { learner | mobs = [target] } Pr.kSlash);
+  (follow, _) = castUntilHit opening;
+  (finisher, _) = castUntilHit follow;
+  _ = checkClass "the finisher still deals 2 and knocks back harder"
+      (Md.minLiveHp finisher.mobs 6 == 2 and force finisher.mobs > force follow.mobs and hasPopAmount finisher.fx 2);
+  _ = checkClass "the finisher uses the heavy hitstop and punches the camera"
+      (finisher.hitStop == Md.hitStopHeavy and finisher.shake == Md.punch and finisher.shakeDir == finisher.aim);
+  Unit.
+
 hasQuit es = case es of
     Nil -> False
   | Game.EQuit :: _ -> True
@@ -272,7 +377,8 @@ checkClass label ok = if ok then print "ok {label}" else print "FAIL {label}".
 # already taken (a hit knocks it out of reach, so the test puts it back)
 frontMob m =
   hp = Md.minLiveHp m.mobs 3;
-  { m | mobs = [{ (Md.enemy Md.Hopper (m.px + 750) 400 3000 610 350 715) | hp = hp }] }.
+  { m | refill = Nil, hitStop = 0, shake = 0,
+        mobs = [{ (Md.enemy Md.Hopper (m.px + 750) 400 3000 610 350 715) | hp = hp }] }.
 
 # Wait through cooldown and wind-up, keeping the first contact event.
 castUntilHit m = castGo 45 m Nil.
@@ -425,6 +531,8 @@ main =
   (d1, _) = Gm.init 0;
   (d2, _) = Gm.init 0;
   _ = checkClass "the same flags make the same level" (sameMobs d1.mobs d2.mobs);
+  _ = checkRespawn home;
+  _ = checkJuice home;
   print "newstory game: done".
 
 checkEnemies sample =
