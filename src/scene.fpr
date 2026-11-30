@@ -52,7 +52,8 @@ fov = 700.
 
 cameraOf m =
   rise = M.clamp 0 950 ((Md.feet m - 400) / 3);
-  ((m.cam, camY + rise, camZ), (m.cam, lookY + rise, 0), fov).
+  kick = m.shake * m.shakeDir;
+  ((m.cam + kick, camY + rise, camZ), (m.cam + kick, lookY + rise, 0), fov).
 
 world m =
   fixed = platEnts m.area (Lv.platforms m.area) (Scenery.decorate ent m Nil);
@@ -528,4 +529,28 @@ fxEnt m f es = case f of
       yaw = if face > 0 then 0 else 3142;
       wave = tilt es "blade_trail" (x, y, actorZ + 315) (0, yaw, 0)
         (875, 775, 1000) (c4 1000 410 247 power);
-      scatter wave x y (actorZ + 375) (0 - face) ((1680 - life) % 160) 4 0 (c4 1000 630 282 power).
+      scatter wave x y (actorZ + 375) (0 - face) ((1680 - life) % 160) 4 0 (c4 1000 630 282 power)
+  | Md.Pop x y amount life ->
+      fade = life * 1000 / Md.popLife;
+      rise = (Md.popLife - life) * 2;
+      digit es (x, y + rise, actorZ + 620) amount (c4 1000 973 702 fade).
+
+# Damage numbers are cube glyphs so the walker does not need a text mesh.
+# They rise and fade over popLife; only 1 and 2 appear in the current kit.
+digit es pos amount color =
+  if amount == 1 then glyphOne es pos color
+  else if amount == 2 then glyphTwo es pos color
+  else glyphTwo es pos color.
+
+bar es (x, y, z) w h color = ent es "cube" (x, y, z) 0 (w, h, 80) color.
+
+glyphOne es (x, y, z) color =
+  stem = bar es (x, y + 40, z) 70 260 color;
+  bar stem (x - 50, y + 140, z) 90 70 color.
+
+glyphTwo es (x, y, z) color =
+  top = bar es (x, y + 150, z) 180 55 color;
+  mid = bar top (x, y + 40, z) 180 55 color;
+  bot = bar mid (x, y - 70, z) 180 55 color;
+  right = bar bot (x + 65, y + 95, z) 55 90 color;
+  bar right (x - 65, y - 15, z) 55 90 color.
