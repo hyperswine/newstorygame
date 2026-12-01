@@ -234,6 +234,72 @@ checkRoof start boot =
       (hasMobPose Md.Recover stopped.mobs and Md.minLiveHp stopped.mobs 3 == 1 and stopped.health == airborne.health);
   Unit.
 
+checkCistern home boot =
+  terrace = Md.enter Lv.Glasswind Lv.cisternHatchX { home | quest = Md.Restored, lvl = 4, xpNext = 48, machineDown = True, valveOpen = True };
+  entrance = interact terrace;
+  _ = checkClass "Glasswind's hatch leads to the cistern" (entrance.area == Lv.Cistern);
+  wayBack = travel (walk entrance Pr.kLeft 7);
+  _ = checkClass "the west entrance offers a way back before the sluice is opened"
+      (wayBack.area == Lv.Glasswind and wayBack.cistern == Md.Unpowered);
+  locked = frames 1 (release (press entrance Pr.kLightning) Pr.kLightning);
+  _ = checkClass "R is locked at level four" (locked.lightningCool == 0 and not (hasBolt locked.fx));
+  lip = walk { entrance | mobs = Nil } Pr.kRight 38;
+  landing = frames 22 (jumpRight lip 35);
+  coil = interact landing;
+  _ = checkClass "jumping the trench reaches the level five coil without grinding"
+      (landing.ground and landing.px > 800 and coil.lvl == 5);
+  deck = frames 25 (jumpRight (walk coil Pr.kRight 30) 33);
+  _ = checkClass "the raised sluice deck is reachable from the coil"
+      (deck.ground and Md.feet deck == Lv.sluiceTop and M.abs (deck.px - Lv.sluiceX) < 680);
+  before = interact deck;
+  _ = checkClass "the overhead relay needs lightning before the sluice will open" (before.cistern == Md.Unpowered);
+  (charged, cue) = frame (release (press before Pr.kLightning) Pr.kLightning);
+  _ = checkClass "R charges the overhead relay and emits a visible, audible lightning strike"
+      (charged.cistern == Md.Charged and charged.lightningCool > 0 and hasBolt charged.fx and hasSound "lightning" cue);
+  opened = interact charged;
+  terraceBack = interact opened;
+  shortcut = interact terraceBack;
+  _ = checkClass "the sluice opens a two-way shortcut back to Glasswind"
+      (opened.cistern == Md.Opened and terraceBack.area == Lv.Glasswind and
+       shortcut.area == Lv.Cistern);
+  (restored, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode opened))) boot;
+  _ = checkClass "level five and the open sluice survive a restart" (restored.lvl == 5 and restored.cistern == Md.Opened);
+  old = "\{\"version\":5,\"level\":4,\"xp\":0,\"quest\":3,\"signal\":true,\"machine\":true,\"roof\":false,\"dashBoots\":false,\"lift\":3,\"valve\":true,\"teeth\":0,\"glove\":false}";
+  (legacy, _) = Game.apply a (Gm.Loaded (Ok old)) boot;
+  _ = checkClass "version five saves gain the new level window and a closed sluice"
+      (legacy.lvl == 4 and legacy.xpNext == 48 and legacy.cistern == Md.Unpowered);
+  target = { (Md.enemy Md.Glasswing deck.px Lv.sluiceTop 0 445 827 997) | pose = Md.Wind };
+  skirmish = { deck | mobs = [target], px = deck.px, cistern = Md.Opened };
+  (struck, _) = frame (release (press skirmish Pr.kLightning) Pr.kLightning);
+  early = frames 1 (release (press struck Pr.kLightning) Pr.kLightning);
+  _ = checkClass "lightning interrupts a hovering enemy once and respects its cooldown"
+      (Md.minLiveHp struck.mobs 3 == 1 and hasMobPose Md.Recover struck.mobs and Md.minLiveHp early.mobs 3 == 1);
+  checkRespawn entrance.
+
+hasBolt : (fx : List Md.Fx | measure fx) -> Bool .
+hasBolt fx = case fx of
+    Nil -> False
+  | Md.Lightning _ _ _ :: _ -> True
+  | _ :: more -> hasBolt more.
+
+checkRespawn entrance =
+  mob = Md.enemy Md.Hopper (0 - 2530) Lv.groundTop 380 427 742 543;
+  (after, body, _) = Wd.hurt entrance mob 3 0;
+  corpse = { after | mobs = [body] };
+  returnedTo = Md.enter Lv.Cistern (Lv.safeX Lv.Cistern) after;
+  _ = checkClass "re-entering the cistern before the deadline does not respawn a defeated mob"
+      (sumHp returnedTo.mobs == 6 and body.returnsAt == after.ms + Md.respawnDelay Md.Hopper);
+  notYet = frames 1 { corpse | ms = body.returnsAt - 32 };
+  nearby = frames 1 { corpse | ms = body.returnsAt, px = body.home };
+  ready = frames 1 { corpse | ms = body.returnsAt };
+  _ = checkClass "ordinary mobs return to their spawn at full health after the timer when the player is clear"
+      (sumHp notYet.mobs == 0 and sumHp nearby.mobs == 0 and sumHp ready.mobs == 3 and ready.xp == after.xp);
+  boss = Md.enemy Md.Machine 3900 Lv.groundTop 0 600 600 800;
+  (won, fallen, _) = Wd.hurt (Md.enter Lv.Pump (Lv.safeX Lv.Pump) entrance) boss 6 0;
+  pumpReturn = Md.enter Lv.Pump (Lv.safeX Lv.Pump) won;
+  checkClass "the Lantern Pump boss is permanently cleared" (won.machineDown and fallen.returnsAt == 0 and
+      count pumpReturn.mobs == 0).
+
 hasQuit es = case es of
     Nil -> False
   | Game.EQuit :: _ -> True
@@ -285,6 +351,7 @@ main =
   (home, _) = Game.apply a (Gm.Loaded (Err "no such file")) boot;
   _ = checkClass "a new game begins in Bellroot" (home.area == Lv.Station and count home.mobs == 0);
   _ = checkTrip home boot;
+  _ = checkCistern home boot;
   stationExit = walk home Pr.kRight 160;
   triedExit = interact stationExit;
   _ = checkClass "F leaves map exits alone" (triedExit.area == Lv.Station);

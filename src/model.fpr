@@ -9,9 +9,12 @@ Pr = use "prelude".
 M = use "std/math".
 Lv = use "level".
 Xp = use "progress".
+L = use "std/list".
+O = use "std/option".
 
 Quest = Type (Unmet | Looking | Carrying | Restored).
 Lift = Type (Waiting | Assigned | Cleared | Fixed).
+CisternState = Type (Unpowered | Charged | Opened).
 Enemy = Type (Hopper | Beetle | Machine | Ram | Glasswing).
 Pose = Type (Ready | Wind | Active | Recover).
 
@@ -26,15 +29,40 @@ Pose = Type (Ready | Wind | Active | Recover).
 #           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms area }
 #
 # Slash and Impact sit where they happened; Burst travels.
-Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life).
+Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Lightning x y life).
 
 # ---- the mobs ----------------------------------------------------------------
 mobHp0 = 3.
 wingHover = 460.
 enemy kind x base phase cr cg cb =
   { kind = kind, mx = x, base = base, hp = (if kind == Machine or kind == Ram then 6 else mobHp0),
-    kb = 0, flash = 0, dead = 0, cr = cr, cg = cg, cb = cb,
+    kb = 0, flash = 0, dead = 0, returnsAt = 0, cr = cr, cg = cg, cb = cb,
     home = x, facing = 0 - 1, pose = Ready, timer = phase, lift = if kind == Glasswing then wingHover else 0 }.
+
+# Quest blockers do not return. Other enemies remember their defeat until the
+# timer expires, including while the player visits a different map.
+repeatable mob = mob.kind != Machine and not (mob.kind == Ram and mob.base == Lv.gardenTop).
+
+respawnDelay Hopper = 14000.
+respawnDelay Beetle = 18000.
+respawnDelay Ram = 24000.
+respawnDelay Glasswing = 20000.
+respawnDelay Machine = 0.
+
+scheduleRespawn m mob tire =
+  if not (repeatable mob) then (m, tire)
+  else
+    due = m.ms + respawnDelay mob.kind;
+    rest = L.filter (fn entry -> (area, home, deadline) = entry;
+                       deadline > m.ms and (area != m.area or home != mob.home)) m.respawns;
+    ({ m | respawns = (m.area, mob.home, due) :: rest }, { tire | returnsAt = due }).
+
+spawnPack m pack =
+  mobs = L.map (fn mob -> case L.find (fn entry -> (area, home, due) = entry;
+      area == m.area and home == mob.home and due > m.ms) m.respawns of
+      O.Some (_, _, due) -> { mob | hp = 0, returnsAt = due }
+    | O.None -> mob) pack;
+  { m | mobs = mobs }.
 
 feetOffset = Lv.safeY - Lv.groundTop.
 feet m = m.py - feetOffset.
@@ -64,14 +92,14 @@ startY = 634.
 init flags =
   m0 = { px = startX, py = startY, vx = 0, vy = 0, face = 1, ground = True,
          down = Nil, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
-         dashFor = 0, dashCool = 0, dashRequest = False,
+         dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
          slash = 0, burst = 0, sCast = 0, bCast = 0,
          chain = 0, chainMs = 0, step = 1, aim = 1, health = maxHealth, invul = 0,
          lvl = 1, xp = 0, xpNext = Xp.first, slime = 0, coin = 0, herb = 0, gem = 0,
          mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0,
          area = Lv.Station, quest = Unmet, signalSeen = False, machineDown = False, valveOpen = False,
          tramOpen = False, tramSecond = False,
-         roofFound = False, dashBoots = False,
+         roofFound = False, dashBoots = False, cistern = Unpowered, musicOn = True, respawns = Nil,
          liftJob = Waiting, liftY = Lv.groundTop, liftTarget = Lv.groundTop,
          teeth = 0, glove = False, message = "", messageUntil = 0, levelUntil = 0,
          loadPending = False, saveEnabled = False, savePending = False, saveDirty = False, quitting = False };
@@ -82,23 +110,28 @@ enter area x m =
                   jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
                   tramOpen = False, tramSecond = False,
                   liftY = Lv.groundTop, liftTarget = Lv.groundTop,
-                  dashFor = 0, dashCool = 0, dashRequest = False,
+                  dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
                   slash = 0, burst = 0, sCast = 0, bCast = 0,
                   chain = 0, chainMs = 0, step = 1, aim = m.face, health = maxHealth, invul = 0, mobs = Nil, loot = Nil, fx = Nil };
   case area of
-      Lv.Railworks -> { arrived | mobs = railPack }
-    | Lv.Pump -> if m.machineDown then arrived else { arrived | mobs = pumpPack }
+      Lv.Railworks -> spawnPack arrived railPack
+    | Lv.Pump -> if m.machineDown then arrived else spawnPack arrived pumpPack
+    | Lv.Cistern -> spawnPack arrived cisternPack
     | Lv.Glasswind ->
         laneRam = enemy Ram 3800 Lv.groundTop 0 740 455 290;
         gardenRam = enemy Ram 17300 Lv.gardenTop 0 630 491 310;
         upper = if m.liftJob == Cleared or m.liftJob == Fixed then Nil else [gardenRam];
         roofWing = enemy Glasswing 12300 Lv.roofTop 220 361 805 835;
-        { arrived | mobs = laneRam :: roofWing :: upper }
+        spawnPack arrived (laneRam :: roofWing :: upper)
     | _ -> arrived.
 
 railPack = [enemy Hopper (0 - 18100) 400 0 390 780 300,
             enemy Hopper (0 - 12300) 400 300 570 770 320,
             enemy Beetle (0 - 4200) 400 600 760 415 210,
             enemy Beetle 6300 400 900 840 550 230].
+
+cisternPack = [enemy Hopper (0 - 2530) Lv.groundTop 380 427 742 543,
+               enemy Glasswing 2600 Lv.groundTop 450 445 827 997,
+               enemy Beetle 5770 Lv.sluiceTop 740 706 531 328].
 
 pumpPack = [enemy Machine 3900 400 700 620 580 800].

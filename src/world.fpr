@@ -36,6 +36,8 @@ nextSlash m = if m.lvl >= 2 and m.chainMs > 0 and m.chain < 3 then m.chain + 1 e
 burstWind = 380.
 burstCool = 1050.
 burstBuffer = 160.
+lightningCooldown = 1300.
+lightningLife = 244.
 fallOut = 0 - 2000.
 
 # ---- what a key being down means ---------------------------------------------
@@ -55,8 +57,9 @@ tick model =
   dashing = dash > 0;
   face = if dashing and not startsDash then m.face
          else if left m then 0 - 1 else if right m then 1 else m.face;
-  startsSlash = not dashing and (held m Pr.kSlash or m.slashFor > 0) and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
-  startsBurst = not dashing and m.lvl >= 3 and not startsSlash and (held m Pr.kBurst or m.burstFor > 0) and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
+  startsLightning = m.lightningRequest and m.lvl >= 5 and m.lightningCool == 0 and not casting and not dashing;
+  startsSlash = not startsLightning and not dashing and (held m Pr.kSlash or m.slashFor > 0) and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
+  startsBurst = not startsLightning and not dashing and m.lvl >= 3 and not startsSlash and (held m Pr.kBurst or m.burstFor > 0) and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
   step = if startsSlash then nextSlash m else m.step;
   aim = if startsSlash or startsBurst then face else m.aim;
   # a cast fires on the frame its wind-up runs out, then it is on cooldown
@@ -64,6 +67,7 @@ tick model =
   bursts = m.bCast > 0 and m.bCast - dt <= 0;
   m1 = { m | dashFor = dash, dashRequest = False,
              dashCool = if startsDash then dashRecovery m else Pr.dec m.dashCool dt,
+             lightningRequest = False, lightningCool = if startsLightning then lightningCooldown else Pr.dec m.lightningCool dt,
              slash = if startsSlash then slashCool step else Pr.dec m.slash dt,
              burst = if startsBurst then burstCool else Pr.dec m.burst dt,
              slashFor = if startsSlash then 0 else Pr.dec m.slashFor dt,
@@ -78,12 +82,13 @@ tick model =
   c3 = if fires then "slash" :: c2 else c2;
   (m4, c4) = if bursts then ({ m3 | fx = Md.Burst m3.px (m3.py + 180) m3.aim 1500 :: m3.fx }, "burst" :: Nil)
              else (m3, Nil);
-  cl = not dashing and onLadder m4 (Lv.climbs m4.area);
-  mvx = (if left m4 then 0 - 1 else 0) + (if right m4 then 1 else 0);
-  m5 = if dashing then { m4 | vx = m4.face * dashSpeed, vy = m4.vy + grav * dt / 1000 }
-       else if not cl and not casting then { m4 | vx = mvx * speed, vy = m4.vy + grav * dt / 1000 }
-       else if casting then { m4 | vx = m4.vx * 55 / 100, vy = m4.vy + grav * dt / 1000 }
-       else { m4 | vx = 0, vy = 0 };
+  (charged, bolts) = if startsLightning then castLightning m4 else (m4, Nil);
+  cl = not dashing and onLadder charged (Lv.climbs charged.area);
+  mvx = (if left charged then 0 - 1 else 0) + (if right charged then 1 else 0);
+  m5 = if dashing then { charged | vx = charged.face * dashSpeed, vy = charged.vy + grav * dt / 1000 }
+       else if not cl and not casting then { charged | vx = mvx * speed, vy = charged.vy + grav * dt / 1000 }
+       else if casting then { charged | vx = charged.vx * 55 / 100, vy = charged.vy + grav * dt / 1000 }
+       else { charged | vx = 0, vy = 0 };
   m6 = if cl then climbMove m5 else m5;
   jump = m6.jumpFor > 0 and (m6.ground or m6.edgeFor > 0) and not cl and not casting and not dashing;
   m7 = { m6 | vy = if jump then jumpForce else m6.vy,
@@ -95,7 +100,7 @@ tick model =
   home = Lv.safeX m9.area;
   m10 = if m9.py < fallOut then { m9 | px = home, py = Lv.safeY, cam = home,
                                     vx = 0, vy = 0, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0, fx = Nil,
-                                    dashFor = 0, dashCool = 0, dashRequest = False,
+                                    dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
                                     message = "Back at the checkpoint. Your progress is safe.",
                                     messageUntil = m9.ms + 4000 } else m9;
   landed = collide { m10 | ground = False };
@@ -104,7 +109,7 @@ tick model =
   (struck, impacts) = fxGo { picked | fx = Nil } picked.fx Nil Nil;
   (next, foes) = En.go struck dt struck.mobs Nil Nil;
   dashCue = if startsDash then ["dash"] else Nil;
-  (next, dashCue + c3 + c4 + pickups + impacts + foes).
+  (next, dashCue + c3 + c4 + bolts + pickups + impacts + foes).
 
 # Carry riders by the same change in height used by the deck collider.
 advanceLift m =
@@ -167,6 +172,28 @@ travel m = case nearExit m of
                    else "The machine is across a gap. Reach level 3 to learn Burst.") m, Nil)
   | O.None -> (m, Nil).
 
+# Lightning hits once when the cast starts. Its flash is just a view effect.
+castLightning : unsafe _ -> _ .
+castLightning m =
+  height = Md.feet m;
+  lit = { m | fx = Md.Lightning m.px height lightningLife :: m.fx };
+  (next, cues) = lightningHits lit m.mobs m.px height Nil Nil;
+  if next.area == Lv.Cistern and next.cistern == Md.Unpowered and
+     M.abs (next.px - Lv.sluiceX) <= 1000 and M.abs (height - Lv.sluiceTop) < 480 then
+    (Q.say "Relay charged. Press F to open the sluice." { next | cistern = Md.Charged }, "lightning" :: "pickup" :: cues)
+  else (next, "lightning" :: cues).
+
+lightningHits : unsafe _ -> (ms : List _ | measure ms) -> Int -> Int -> _ -> _ -> _ .
+lightningHits m ms x floor acc cues = case ms of
+    Nil -> ({ m | mobs = L.reverse acc }, cues)
+  | mob :: more ->
+      above = mob.base + mob.lift + 280 - floor;
+      if mob.hp > 0 and M.abs (mob.mx - x) <= 650 and above >= 650 and above <= 2700 then
+        (next, struck, sounds) = if En.sealed mob then (guardSpark m mob, mob, ["guard"])
+          else hurt m (En.interrupt mob) 2 0;
+        lightningHits next more x floor (struck :: acc) (sounds + cues)
+      else lightningHits m more x floor (mob :: acc) cues.
+
 # ---- the fight --------------------------------------------------------------------
 slashFx m = { m | fx = Md.Slash (m.px + m.aim * 500) (m.py + 250) m.aim m.step 260 :: m.fx }.
 
@@ -211,7 +238,8 @@ hurt m mob damage knockback =
       | Md.Beetle -> { m2 | loot = dropAt 4 mob.mx mob.base :: m2.loot }
       | _ -> if s / 3 % 1000 < 700 then { m2 | loot = dropAt (s / 7 % 4) mob.mx mob.base :: m2.loot } else m2;
     cues = if m3.lvl > hit.lvl then ["level", "kill"] else ["kill"];
-    (m3, { mob1 | dead = 1200 }, cues).
+    (next, fallen) = Md.scheduleRespawn m3 mob { mob1 | dead = 1200 };
+    (next, fallen, cues).
 
 dropAt kind x y =
   (cr, cg, cb) = lootColour kind;
@@ -259,6 +287,8 @@ fxGo m fs acc cues = case fs of
         fxGo { changed | mobs = targets } more kept (cues + sounds)
   | Md.Slash x y face step life :: more ->
       fxGo m more (if life <= dt then acc else Md.Slash x y face step (life - dt) :: acc) cues
+  | Md.Lightning x y life :: more ->
+      fxGo m more (if life <= dt then acc else Md.Lightning x y (life - dt) :: acc) cues
   | Md.Impact x y life :: more ->
       fxGo m more (if life <= dt then acc else Md.Impact x y (life - dt) :: acc) cues
   | Md.GuardSpark x y life :: more ->

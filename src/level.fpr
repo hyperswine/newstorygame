@@ -75,21 +75,24 @@ clouds = [Cloud 1 (0 - 33800) 7000 (0 - 17900) 380 6850,
           Cloud 1 36300 8360 (0 - 21500) 318 7450,
           Cloud 2 47600 7690 (0 - 20800) 286 8100].
 # One map supplies both collision and authored scenery to the normal game.
-Area = Type (Station | Railworks | Pump | Glasswind).
+Area = Type (Station | Railworks | Pump | Glasswind | Cistern).
 name Station = "Bellroot Station".
 name Railworks = "Overgrown Railworks".
 name Pump = "The Lantern Pump".
 name Glasswind = "Glasswind Terrace".
+name Cistern = "Siltglass Cistern".
 
 bounds Station = (0 - 9000, 9000).
 bounds Railworks = (0 - 24000, 24000).
 bounds Pump = (0 - 9000, 22100).
 bounds Glasswind = (0 - 8000, 21300).
+bounds Cistern = (0 - 6660, 8670).
 
 safeX Station = 0 - 6000.
 safeX Railworks = 0 - 8600.
 safeX Pump = 0 - 6500.
 safeX Glasswind = 0 - 4900.
+safeX Cistern = 0 - 5090.
 safeY = 634.
 
 stationDeckTop = 1550.
@@ -107,6 +110,11 @@ gardenTop = 3300.
 roofTop = 2260.
 roofCacheX = 11500.
 
+cisternHatchX = 9840.
+shortcutX = 18600.
+sluiceX = 7190.
+sluiceTop = 1120.
+
 liftDeck top = Plat liftX top liftWidth 1800 280 604 490 306.
 
 platforms Station = [Plat 0 400 20000 16000 6000 350 388 320,
@@ -120,6 +128,11 @@ platforms Glasswind = [Plat 6800 400 30100 14000 6000 435 389 346,
                        Plat 8100 1500 3300 2900 430 431 606 554,
                        Plat 11600 roofTop 2500 2700 490 370 649 587,
                        Plat ((gardenWest + gardenEast) / 2) gardenTop (gardenEast - gardenWest) 4000 800 465 622 514].
+# Stone approaches over a shallow service trench, then a raised sluice deck.
+platforms Cistern = [Plat (0 - 4230) groundTop 5080 11500 3600 414 441 413,
+                     Plat (0 - 750) (0 - 500) 2290 8500 3100 267 392 418,
+                     Plat 2100 groundTop 4540 11500 3600 425 445 401,
+                     Plat 6480 sluiceTop 4750 11500 3850 408 495 468].
 slopes Railworks = ramps.
 slopes _ = Nil.
 climbs Station = [Ladder (0 - 4900) 400 1150].
@@ -130,6 +143,8 @@ climbs Pump = [Ladder galleryLadder groundTop 1100,
 climbs Glasswind = [Ladder 7870 groundTop 1100,
                     Ladder 20700 groundTop (gardenTop - groundTop)].
 
+climbs Cistern = [Ladder (0 - 400) (0 - 500) 900, Ladder 4470 groundTop (sluiceTop - groundTop)].
+
 plants Station = [Prop 0 (0 - 7200) (0 - 2500) 140 220 95,
                   Prop 1 6600 (0 - 2500) 85 220 125,
                   Prop 2 4200 (0 - 1600) 95 175 92].
@@ -138,10 +153,14 @@ plants Pump = [Prop 3 (0 - 7200) (0 - 1800) 435 500 550,
                Prop 3 7200 (0 - 2200) 405 475 550].
 plants Glasswind = [Prop 1 (0 - 4550) (0 - 2350) 235 465 250,
                     Prop 2 2400 (0 - 1300) 160 380 270].
+plants Cistern = [Prop 3 (0 - 3450) (0 - 2100) 410 483 451,
+                  Prop 2 3200 (0 - 2480) 155 506 448,
+                  Prop 3 7990 (0 - 2200) 447 518 500].
 buildings Station = [House (0 - 5800) (0 - 1500), House 1000 (0 - 2400)].
 buildings Railworks = houses.
 buildings _ = Nil.
 skies Pump = Nil.
+skies Cistern = Nil.
 skies _ = clouds.
 
 Exit = Type (Exit x label target arriveX).
@@ -150,15 +169,17 @@ exits Railworks = [Exit (0 - 23100) "Bellroot Station" Station 6800,
                    Exit 23100 "Lantern Pump" Pump (0 - 6800)].
 exits Pump = [Exit (0 - 8200) "Railworks" Railworks 21700].
 exits Glasswind = Nil.
+exits Cistern = [Exit (0 - 5820) "Glasswind Terrace" Glasswind (cisternHatchX - 1100)].
 
 # Interactions use the same anchor for their drawing and proximity check.
-SiteKind = Type (Mechanic | SignalBox | RelayCase | PumpControls | ReturnValve | Tram | GlassTram | DashPost | Keeper | LiftControl | GardenRelay | RoofCache).
+SiteKind = Type (Mechanic | SignalBox | RelayCase | PumpControls | ReturnValve | Tram | GlassTram | DashPost | Keeper | LiftControl | GardenRelay | RoofCache | CisternHatch | CoilCache | Sluice | TerraceShortcut).
 Site = Type (Site kind x top).
 sites Station = [Site Mechanic (0 - 3600) 400, Site Tram 3800 400].
 sites Railworks = [Site SignalBox signalX 2900, Site RelayCase 15700 400].
 sites Pump = [Site PumpControls 5100 400, Site Tram 7300 400,
               Site GlassTram 10100 400, Site ReturnValve valveX valveTop].
-sites Glasswind = [Site GlassTram (0 - 6200) 400, Site DashPost (0 - 2800) 400,
+sites Cistern = [Site CoilCache 1100 groundTop, Site Sluice sluiceX sluiceTop].
+sites Glasswind = [Site CisternHatch cisternHatchX groundTop, Site TerraceShortcut shortcutX groundTop,Site GlassTram (0 - 6200) 400, Site DashPost (0 - 2800) 400,
                    Site Keeper (0 - 750) 400,
                    Site LiftControl liftConsole groundTop, Site LiftControl liftConsole gardenTop,
                    Site GardenRelay 19700 gardenTop, Site RoofCache roofCacheX roofTop].

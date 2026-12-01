@@ -17,6 +17,8 @@ atHeight m top = M.abs (Md.feet m - top) <= 540.
 
 visible m (Lv.Site kind _ _) = case kind of
     Lv.RelayCase -> m.quest == Md.Looking
+  | Lv.CisternHatch -> m.quest == Md.Restored
+  | Lv.TerraceShortcut -> m.cistern == Md.Opened
   | _ -> True.
 
 prompt m kind = case kind of
@@ -31,6 +33,11 @@ prompt m kind = case kind of
   | Lv.LiftControl -> if m.liftY != m.liftTarget then "Lift in motion" else "Operate the lift"
   | Lv.GardenRelay -> if m.liftJob == Md.Fixed then "Inspect the lift relay" else "Restore the freight lift"
   | Lv.RoofCache -> if m.roofFound then "Read the greenhouse ledger" else "Inspect the greenhouse cache"
+  | Lv.CisternHatch -> "Descend to Siltglass Cistern"
+  | Lv.CoilCache -> if m.lvl < 5 then "Recover the lightning coil" else "Read the coil housing"
+  | Lv.Sluice -> if m.cistern == Md.Opened then "Take the shortcut to Glasswind"
+                 else if m.cistern == Md.Charged then "Open the sluice" else "Inspect the sluice relay"
+  | Lv.TerraceShortcut -> "Take the shortcut to Siltglass"
   | Lv.Tram -> tramPrompt m.
 
 tramPrompt m = if m.quest == Md.Restored then "Choose a tram destination" else "Check tram service".
@@ -51,13 +58,18 @@ whereNext m = case m.quest of
       case m.area of
           Lv.Glasswind -> if m.lvl < 4 then "Read the maintenance drill beside the stop."
                           else liftObjective m
+        | Lv.Cistern ->
+            if m.cistern == Md.Opened then "Sluice open. Take the shortcut to Glasswind."
+            else if m.cistern == Md.Charged then "Press F at the charged sluice to drain the basin."
+            else if m.lvl < 5 then "Cross the trench and recover the lightning coil."
+            else "Climb the east deck. Stand beneath the relay and press R."
         | _ -> "Tram running. Choose a destination at any tram stop.".
 
 liftObjective m = case m.liftJob of
     Md.Waiting -> "Talk to Mirel at the market about the stalled freight lift."
   | Md.Assigned -> "Take the service lift east and clear the garden landing."
   | Md.Cleared -> "Use the garden relay to restore the freight lift."
-  | Md.Fixed -> "Freight lift running. The garden landing and market are connected.".
+  | Md.Fixed -> "Freight lift running. Explore the cistern hatch by the greenhouse.".
 
 viaductHint m =
   if m.px >= Lv.viaductFoot - 3200 and m.px < Lv.signalX + 1300 then
@@ -101,12 +113,26 @@ useSite m (Lv.Site kind _ _) = case kind of
       else (say "Lift restored. The market can get fresh produce from the garden again."
                 { m | liftJob = Md.Fixed }, ["level"])
   | Lv.GlassTram -> openTram m (m.area == Lv.Pump)
+  | Lv.CisternHatch -> if m.lvl >= 4 then moveCistern m (Lv.safeX Lv.Cistern) Lv.groundTop
+                       else (say "Read the maintenance drill to reach level 4 first." m, Nil)
+  | Lv.CoilCache -> if m.lvl < 5 then
+        award "Lightning coil recovered. Press R beneath the sluice relay." m m Xp.fourth
+      else (say "The coil sends a short strike upward. Stand below its target and press R." m, Nil)
+  | Lv.Sluice -> (case m.cistern of
+      Md.Unpowered -> (say "The relay overhead needs a lightning strike. Stand below it and press R." m, Nil)
+    | Md.Charged -> (say "Sluice open. The service shaft now connects to Glasswind." { m | cistern = Md.Opened }, ["level"])
+    | Md.Opened -> (say "Back at the Glasswind service shaft." (Md.enter Lv.Glasswind Lv.shortcutX m), ["travel"]))
+  | Lv.TerraceShortcut -> moveCistern m Lv.sluiceX Lv.sluiceTop
   | Lv.Tram -> openTram m False.
+
+moveCistern m x top =
+  next = Md.enter Lv.Cistern x m;
+  (say "Siltglass Cistern" { next | py = top + Md.feetOffset }, ["travel"]).
 
 openTram m east =
   if m.quest != Md.Restored then (say "Tram service suspended. Restore the Lantern Pump." m, Nil)
   else ({ m | tramOpen = True, tramSecond = east, down = [Pr.kInteract], vx = 0,
-              jumpFor = 0, dashRequest = False, slashFor = 0, burstFor = 0 }, Nil).
+              jumpFor = 0, dashRequest = False, lightningRequest = False, slashFor = 0, burstFor = 0 }, Nil).
 
 tramOptions Lv.Station = (Lv.Pump, Lv.Glasswind).
 tramOptions Lv.Pump = (Lv.Station, Lv.Glasswind).

@@ -40,7 +40,7 @@ damage m =
     x = Lv.safeX m.area;
     ({ m | health = Md.maxHealth, invul = 1800, px = x, py = Lv.safeY, vx = 0, vy = 0, cam = x, ground = True,
            jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
-           dashFor = 0, dashCool = 0, dashRequest = False,
+           dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
            slash = 0, burst = 0, sCast = 0, bCast = 0, chain = 0, chainMs = 0, step = 1,
            message = "Back at the checkpoint. Your progress is safe.", messageUntil = m.ms + 4000 },
      ["hurt"]).
@@ -50,8 +50,12 @@ go m dt mobs acc cues = case mobs of
     Nil -> ({ m | mobs = L.reverse acc }, cues)
   | mob :: more ->
       if mob.hp <= 0 then
-        if mob.dead <= dt then go m dt more acc cues
-        else go m dt more ({ mob | dead = mob.dead - dt } :: acc) cues
+        if mob.returnsAt > 0 and m.ms >= mob.returnsAt and
+           (M.abs (m.px - mob.home) >= 1250 or M.abs (Md.feet m - mob.base) >= 1250) then
+          go m dt more (Md.enemy mob.kind mob.home mob.base 450 mob.cr mob.cg mob.cb :: acc) cues
+        else if mob.returnsAt > 0 or mob.dead > dt then
+          go m dt more ({ mob | dead = Pr.dec mob.dead dt } :: acc) cues
+        else go m dt more acc cues
       else
         (changed, next, sounds) = advance m dt mob;
         go changed dt more (next :: acc) (cues + sounds).
@@ -76,7 +80,7 @@ advance m dt mob =
 
 clampMotion mob offset = if mob.kind == Md.Machine then mob.home
   else if mob.kind == Md.Glasswing then
-    M.clamp (Lv.roofCacheX - 1000) (Lv.roofCacheX + 1350) (mob.mx + offset)
+    M.clamp (mob.home - 1000) (mob.home + 1350) (mob.mx + offset)
   else if mob.kind == Md.Ram and mob.base == Lv.gardenTop then
     M.clamp (Lv.gardenWest + 450) (Lv.gardenEast - 450) (mob.mx + offset)
   else

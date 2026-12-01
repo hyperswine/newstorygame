@@ -84,7 +84,8 @@ title m =
   Box [Row, Gap 8, Mid]
       [Box [Row, Pad 5, Round 9, Bg panel] [Lbl [Fs 14, Fg ink] (Lv.name m.area)],
        Box [Row, Pad 5, Round 9, Bg panel]
-           [Lbl [Fs 11, Fg dim] (if m.lvl >= 4 then "Arrows / Space jump / Q slash / W burst / E dash / F interact"
+           [Lbl [Fs 11, Fg dim] (if m.lvl >= 5 then "Arrows / Space jump / Q slash / W burst / E dash / R lightning / F interact"
+                            else if m.lvl >= 4 then "Arrows / Space jump / Q slash / W burst / E dash / F interact"
                             else if m.lvl >= 3 then "Arrows move / Space jump / Q slash / W burst / F interact"
                             else "Arrows move / Space jump / Q slash / F interact")]].
 
@@ -131,7 +132,8 @@ panelFor m =
   Box [Row, Pad 12, Round 12, Bg panel, Bord edge, Gap 16, Mid]
       ([level m, chip (if m.health == 1 then (1000, 570, 420) else ink) "HP {m.health}/{Md.maxHealth}",
        xpBar m, inventory m] + (if m.lvl >= 2 then [combo m] else Nil) +
-       (if m.lvl >= 4 then [chip accentSoft (if m.dashCool > 0 then "Dash cooling" else if m.dashBoots then "Dash boots" else "Dash ready")] else Nil)).
+       (if m.lvl >= 4 then [chip accentSoft (if m.dashCool > 0 then "Dash cooling" else if m.dashBoots then "Dash boots" else "Dash ready")] else Nil) +
+       (if m.lvl >= 5 then [chip (690,930,1000) (if m.lightningCool > 0 then "R cooling" else "R ready")] else Nil)).
 
 combo m =
   n = if m.chainMs > 0 then m.chain else 0;

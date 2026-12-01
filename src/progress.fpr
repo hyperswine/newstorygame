@@ -1,8 +1,9 @@
-# Four authored levels. XP remains relative to the current level.
+# Five authored levels. XP remains relative to the current level.
 first = 40.
 second = 54.
 third = 36.
-maxLevel = 4.
+fourth = 48.
+maxLevel = 5.
 
 gain m amount =
   total = m.xp + amount;
@@ -11,18 +12,21 @@ gain m amount =
            else if total < first + second then { m | lvl = 2, xp = total - first, xpNext = second }
            else { m | lvl = 3, xp = 0, xpNext = third }
     | 2 -> if total < second then { m | xp = total } else { m | lvl = 3, xp = 0, xpNext = third }
-    | 3 -> if total < third then { m | xp = total } else { m | lvl = maxLevel, xp = 0, xpNext = 1 }
+    | 3 -> if total < third then { m | xp = total } else { m | lvl = 4, xp = 0, xpNext = fourth }
+    | 4 -> if total < fourth then { m | xp = total } else { m | lvl = maxLevel, xp = 0, xpNext = 1 }
     | _ -> m.
 
 nextAt 1 = first.
 nextAt 2 = second.
 nextAt 3 = third.
+nextAt 4 = fourth.
 nextAt _ = 1.
 
 feedback before after =
   if before.lvl < after.lvl then { after | levelUntil = after.ms + 4800 }
   else after.
 
+unlockText 5 = "Level 5  /  Lightning learned. Press R.".
 unlockText 4 = "Level 4  /  Dash learned. Press E." .
 unlockText 3 = "Level 3  /  Burst learned. Press W.".
 unlockText _ = "Level 2  /  Slash finisher unlocked.".

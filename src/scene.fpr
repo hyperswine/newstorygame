@@ -41,6 +41,7 @@ skyLight ms pos (r,g,b) (sr,sg,sb) (ar,ag,ab) =
 lights Lv.Station ms = skyLight ms (8000,15000,10000) (980,910,765) (565,735,824) (455,477,527).
 lights Lv.Railworks ms = skyLight ms (8000,15000,10000) (945,935,746) (426,619,604) (411,470,471).
 lights Lv.Glasswind ms = skyLight ms (5600,14000,9000) (1000,950,789) (727,824,865) (470,531,569).
+lights Lv.Cistern _ = [((5500,10600,10000),(705,924,884)),((164,285,320),(360,491,518))].
 lights Lv.Pump _ = [((1000,12000,11000),(865,805,705)),((235,255,415),(355,370,530))].
 
 # Keep the play plane close enough to read the character's facing and
@@ -115,7 +116,26 @@ siteEnt m kind x y es = case kind of
   | Lv.GardenRelay -> fixture x y (opaque 598 420 311) (liftLight m) es
   | Lv.DashPost -> fixture x y (opaque 218 548 528) (opaque 865 962 704) es
   | Lv.GlassTram -> tramStop x y m es
+  | Lv.CisternHatch -> serviceDoor es x y (opaque 555 768 691)
+  | Lv.TerraceShortcut -> serviceDoor es x y (opaque 665 975 756)
+  | Lv.CoilCache -> fixture x y (opaque 328 474 488) (opaque 750 972 1000) es
+  | Lv.Sluice -> cisternRelay m es x y
   | Lv.Tram -> tramStop x y m es.
+
+serviceDoor es x y tint =
+  back = ent es "cube" (x,y + 980,0 - 475) 0 (1120,1960,310) (opaque 164 283 315);
+  near = ent back "cube" (x - 585,y + 970,0 - 350) 0 (162,1940,340) tint;
+  far = ent near "cube" (x + 585,y + 970,0 - 350) 0 (162,1940,340) tint;
+  bar = ent far "cube" (x,y + 1970,0 - 350) 0 (1320,215,355) (opaque 438 497 410);
+  ent bar "cube" (x,y + 1820,0 - 170) 0 (650,82,70) tint.
+
+cisternRelay m es x y =
+  open = m.cistern == Md.Opened;
+  color = if m.cistern != Md.Unpowered then opaque 720 1000 836 else opaque 982 757 344;
+  base = if open then serviceDoor es x y color else valveEnt x y False es;
+  mast = ent base "cube" (x,y + 1370,0 - 820) 0 (115,2730,150) (opaque 458 607 571);
+  collar = ent mast "pipe_section" (x,y + 2530,0 - 390) 0 (765,765,420) (opaque 636 736 599);
+  ent collar "effect_spark" (x,y + 2530,0 - 215) 0 (410,990,310) color.
 
 liftLight m =
   if m.liftJob == Md.Fixed then opaque 398 940 580 else opaque 950 617 270.
@@ -384,7 +404,7 @@ mobEnts m ms es = case ms of
         | Md.Machine -> machineEnt anchor mob tint alpha es
         | Md.Ram -> ramEnt anchor mob tint alpha es
         | Md.Glasswing -> glasswingEnt anchor mob m.ms tint alpha es;
-      mobEnts m more next.
+      mobEnts m more (if alpha == 0 then es else next).
 
 hopperEnt anchor mob tint a es =
   crouch = mob.pose == Md.Wind;
@@ -489,8 +509,25 @@ scatter es x y z direction age n i (r, g, b, opacity) =
       (size * 2, size, size) (c4 r g b alpha);
     scatter spark x y z direction age n (i + 1) (r, g, b, opacity).
 
+lightningStrokes : Int -> Int -> Int -> (i : Int | measure (5 - i)) -> _ -> _ .
+lightningStrokes x y life i es =
+  if i >= 5 then es
+  else
+    height = y + 470 + i * 465;
+    offset = if i % 2 == 0 then 91 else 0 - 82;
+    roll = if i % 2 == 0 then 1900 else 1230;
+    alpha = M.clamp 0 1000 (life * 5);
+    flare = tilt es "effect_spark" (x + offset,height,actorZ + 445) (0,0,roll)
+            (735,560,300) (c4 416 886 1000 (alpha * 62 / 100));
+    core = tilt flare "cube" (x + offset,height,actorZ + 502) (0,0,roll)
+            (560,58,62) (c4 934 1000 1000 alpha);
+    lightningStrokes x y life (i + 1) core.
+
 fxEnt m f es = case f of
-    Md.Slash x y face step life ->
+    Md.Lightning x y life ->
+      strokes = lightningStrokes x y life 0 es;
+      scatter strokes x (y + 1875) (actorZ + 535) 1 (244 - life) 5 0 (c4 660 933 1000 980)
+  | Md.Slash x y face step life ->
       age = 260 - life;
       size = (if step == 3 then 1450 else 1100) + age * 2;
       power = life * 1000 / 260;

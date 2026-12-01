@@ -11,6 +11,8 @@
 
 unsafe program.
 
+#: music ../models/music/siltglass.mp3
+
 Game = use "std/game".
 Run = use "mods/gamerun".
 Sfx = use "mods/sfx".
@@ -30,6 +32,7 @@ view m = Game.layers (Sn.world m) (Ui.ui m).
 # its clock, so hammering one key never plays the same tone twice
 cue name variation = Sfx.playVar variation (riff name).
 riff "dash" = Sfx.pick.
+riff "lightning" = Sfx.shot + Sfx.pick.
 riff "slash" = Sfx.attack.
 riff "burst" = Sfx.shot.
 riff "hit" = Sfx.hit.

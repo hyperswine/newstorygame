@@ -49,7 +49,7 @@ Press **Up** at a map exit to travel, or **F** to interact with people, objects,
 and the tram. **Esc** closes the tram board or saves and quits. **P** captures a frame. Walk into loot to take it.
 
 **Q** slashes, **W** fires Burst at level 3, and **E** dashes at level 4.
-**R** is reserved for a future attack. Jump accepts a quick tap just before
+**R** casts upward Lightning at level 5. **M** toggles music. Jump accepts a quick tap just before
 landing or just after leaving a ledge.
 
 Level 2 unlocks a three-hit Slash combo. Tap **Q** again as a hit lands, or hold
@@ -86,6 +86,29 @@ Along Windworks, the brass ladder beside the greenhouse leads to an optional
 roof jump. Use Burst when the Glasswing lights up before its dive. The cache
 holds a brass governor. Bring it to Iona for boots that shorten Dash recovery
 from 720 ms to 470 ms.
+
+### Siltglass Cistern
+
+After learning Dash, look for the hatch on the lower walk beside the
+Glasswind greenhouse. Jump the shallow service trench, recover the coil,
+and climb to the east sluice. The coil unlocks level 5 if you have yet to
+reach it. Stand below the overhead relay and press **R**. Press **F** to
+open the sluice, then use its service shaft to travel directly between the
+east deck and Glasswind. The west entrance remains usable throughout.
+Opening the sluice is saved with your adventure.
+
+Ordinary mobs return to their original positions at full health after 14–24
+seconds of game time. A nearby player delays the spawn. Timers carry across
+map visits during the session. The pump boss and the garden's quest-blocking
+Ram stay defeated.
+
+The original soundtrack is authored in
+[`models/music/siltglass.neomusic`](models/music/siltglass.neomusic).
+To regenerate the MP3 with NeoMusic, run:
+
+```sh
+neo-music render models/music/siltglass.neomusic -o models/music/siltglass.mp3 --loop --mp3-quality 5
+```
 
 ## Fresh playthrough
 

@@ -9,7 +9,20 @@ decorate put m es = case m.area of
     Lv.Station -> station put es
   | Lv.Railworks -> railworks put es
   | Lv.Pump -> pump put es m.valveOpen
-  | Lv.Glasswind -> glasswind put es (m.liftJob == Md.Fixed).
+  | Lv.Glasswind -> glasswind put es (m.liftJob == Md.Fixed)
+  | Lv.Cistern -> cistern put es (m.cistern == Md.Opened).
+
+cistern put es drained =
+  cavern = box put es (980,2070,0 - 10500) (19700,13600,1210) (214,358,373);
+  outer = box put cavern (980,4320,0 - 5690) (17800,580,1310) (400,505,483);
+  pipe = box put outer (1200,3020,0 - 3600) (15400,418,521) (554,428,287);
+  col = if drained then (316,651,575) else (250,441,485);
+  fall = box put pipe (4200,1280,0 - 4140) (490,2310,720) (465,577,493);
+  water = if drained then 0 - 760 else 0 - 320;
+  basin = box put fall (780,water,0 - 2310) (6740,61,4530) col;
+  lit = lamp put (lamp put basin (0 - 3290) 400) 3750 400;
+  machinery = put lit "pipe_section" (5840,2520,0 - 2070) 0 (1350,1350,930) (694,567,376,1000);
+  tracks put machinery 2850 394 4170.
 
 station put es =
   hills = orb put es (0 - 7600, 0 - 6900, 0 - 17000) (15400, 11900, 7600) (375, 560, 520);
