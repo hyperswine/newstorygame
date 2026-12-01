@@ -67,9 +67,14 @@ update (Down k) m | k == Pr.kInteract or k == Pr.kUp =
     held = { m | down = k :: m.down };
     (next, cues) = if k == Pr.kUp then Wd.travel held else Wd.interact held;
     afterStep m next cues.
-update (Down k) m = if Pr.contains m.down k then (m, Game.none)
-                    else ({ m | down = k :: m.down,
-                                jumpFor = if k == Pr.kJump then Wd.jumpBuffer else m.jumpFor,
+update (Down k) m =
+  if Pr.contains m.down k then (m, Game.none)
+  else
+    drop = (k == Pr.kJump and Pr.contains m.down Pr.kDown) or
+           (k == Pr.kDown and m.jumpFor > 0 and Pr.contains m.down Pr.kJump);
+    ({ m | down = k :: m.down,
+           dropFor = if drop then Wd.jumpBuffer else if k == Pr.kJump then 0 else m.dropFor,
+           jumpFor = if drop then 0 else if k == Pr.kJump then Wd.jumpBuffer else m.jumpFor,
                                 dashRequest = m.dashRequest or (k == Pr.kDash and m.lvl >= 4),
                                 lightningRequest = m.lightningRequest or (k == Pr.kLightning and m.lvl >= 5),
                                 slashFor = if k == Pr.kSlash then Wd.slashBuffer else m.slashFor,

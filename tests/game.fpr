@@ -234,6 +234,58 @@ checkRoof start boot =
       (hasMobPose Md.Recover stopped.mobs and Md.minLiveHp stopped.mobs 3 == 1 and stopped.health == airborne.health);
   Unit.
 
+checkDrop home =
+  upper = { home | px = 0 - 4800, py = Lv.stationDeckTop + Md.feetOffset, ground = True };
+  dropping = frames 1 (press (press upper Pr.kDown) Pr.kJump);
+  _ = checkClass "Down + Space drops through the ledge even beside its ladder"
+      (dropping.vy < 0 and not dropping.ground and dropping.dropTop == Lv.stationDeckTop);
+  landed = frames 32 (release (release dropping Pr.kDown) Pr.kJump);
+  _ = checkClass "dropping from the station deck still lands on the floor"
+      (landed.ground and Md.feet landed == Lv.groundTop and landed.dropTop == 0);
+  reverseOrder = release (release (press (press upper Pr.kJump) Pr.kDown) Pr.kJump) Pr.kDown;
+  reverseDrop = frames 1 reverseOrder;
+  _ = checkClass "the chord works in either key order, even for a quick tap"
+      (not reverseDrop.ground and reverseDrop.py < upper.py);
+  jump = frames 1 (press { upper | px = 0 - 4100 } Pr.kJump);
+  _ = checkClass "Space alone still jumps from the platform" (not jump.ground and jump.vy > 0);
+  floor = frames 6 (press (press home Pr.kDown) Pr.kJump);
+  _ = checkClass "Down + Space does not jump or fall through the main floor"
+      (floor.ground and floor.py == home.py and floor.dropTop == 0);
+  terrace = Md.enter Lv.Glasswind Lv.liftX home;
+  ride = { terrace | liftY = 1500, liftTarget = Lv.groundTop, liftJob = Md.Fixed, py = 1500 + Md.feetOffset };
+  clear = frames 1 (press (press ride Pr.kDown) Pr.kJump);
+  below = frames 34 (release (release clear Pr.kDown) Pr.kJump);
+  checkClass "dropping from a descending lift ignores that deck and lands on the terrace"
+      (clear.dropLift and not clear.ground and below.ground and not below.dropLift and Md.feet below == Lv.groundTop).
+
+checkTemperedSlash home boot =
+  bench = { home | px = Lv.bladeBenchX };
+  refused = interact bench;
+  trained = { bench | lvl = 2, xpNext = 54 };
+  (tempered, effects) = Game.step a (Game.Key Pr.kInteract) trained;
+  _ = checkClass "the Bellroot bench unlocks and saves Tempered Slash at level two"
+      (not refused.slashTuned and tempered.slashTuned and savedText effects == Sv.encode tempered);
+  (loaded, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode tempered))) boot;
+  _ = checkClass "the Slash upgrade survives loading a saved adventure" loaded.slashTuned;
+  old = "\{\"version\":6,\"level\":2,\"xp\":0,\"quest\":0,\"signal\":false,\"machine\":false,\"cistern\":0,\"roof\":false,\"dashBoots\":false,\"lift\":0,\"valve\":false,\"teeth\":0,\"glove\":false}";
+  (legacy, _) = Game.apply a (Gm.Loaded (Ok old)) boot;
+  _ = checkClass "older adventures start with regular Slash" (legacy.saveEnabled and legacy.lvl == 2 and not legacy.slashTuned);
+  setup = Md.enter Lv.Railworks (0 - 8600) tempered;
+  distant = Md.enemy Md.Hopper (setup.px + 2240) Lv.groundTop 3000 360 620 255;
+  behind = Md.enemy Md.Hopper (setup.px - 540) Lv.groundTop 3000 360 620 255;
+  trial = { setup | mobs = [distant, behind], down = Nil, face = 1 };
+  (plain, _) = castUntilHit (press { trial | slashTuned = False } Pr.kSlash);
+  (widened, cue) = castUntilHit (press trial Pr.kSlash);
+  _ = checkClass "Tempered Slash hits beyond normal range and does not swing behind the player"
+      (sumHp plain.mobs == 6 and sumHp widened.mobs == 5 and hasSound "hit" cue);
+  leftTarget = Md.enemy Md.Hopper (setup.px - 2240) Lv.groundTop 3000 360 620 255;
+  (facingLeft, _) = castUntilHit (press { trial | mobs = [leftTarget], face = 0 - 1 } Pr.kSlash);
+  _ = checkClass "the wider Slash range mirrors to the left" (sumHp facingLeft.mobs == 2);
+  slash = { trial | fx = [Md.Slash (trial.px + 940) trial.py 1 1 230] };
+  normal = sceneCount (sceneDyns (Sn.world { slash | slashTuned = False }));
+  enhanced = sceneCount (sceneDyns (Sn.world slash));
+  checkClass "Tempered Slash renders more trails and sparks" (enhanced > normal).
+
 checkCistern home boot =
   terrace = Md.enter Lv.Glasswind Lv.cisternHatchX { home | quest = Md.Restored, lvl = 4, xpNext = 48, machineDown = True, valveOpen = True };
   entrance = interact terrace;
@@ -350,6 +402,8 @@ main =
   (boot, c0) = Gm.init 0;
   (home, _) = Game.apply a (Gm.Loaded (Err "no such file")) boot;
   _ = checkClass "a new game begins in Bellroot" (home.area == Lv.Station and count home.mobs == 0);
+  _ = checkDrop home;
+  _ = checkTemperedSlash home boot;
   _ = checkTrip home boot;
   _ = checkCistern home boot;
   stationExit = walk home Pr.kRight 160;

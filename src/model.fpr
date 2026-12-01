@@ -92,6 +92,7 @@ startY = 634.
 init flags =
   m0 = { px = startX, py = startY, vx = 0, vy = 0, face = 1, ground = True,
          down = Nil, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+         dropFor = 0, dropTop = 0, dropLift = False,
          dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
          slash = 0, burst = 0, sCast = 0, bCast = 0,
          chain = 0, chainMs = 0, step = 1, aim = 1, health = maxHealth, invul = 0,
@@ -101,13 +102,14 @@ init flags =
          tramOpen = False, tramSecond = False,
          roofFound = False, dashBoots = False, cistern = Unpowered, musicOn = True, respawns = Nil,
          liftJob = Waiting, liftY = Lv.groundTop, liftTarget = Lv.groundTop,
-         teeth = 0, glove = False, message = "", messageUntil = 0, levelUntil = 0,
+         teeth = 0, glove = False, slashTuned = False, message = "", messageUntil = 0, levelUntil = 0,
          loadPending = False, saveEnabled = False, savePending = False, saveDirty = False, quitting = False };
   enter Lv.Station (Lv.safeX Lv.Station) m0.
 
 enter area x m =
   arrived = { m | area = area, px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
                   jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+         dropFor = 0, dropTop = 0, dropLift = False,
                   tramOpen = False, tramSecond = False,
                   liftY = Lv.groundTop, liftTarget = Lv.groundTop,
                   dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,

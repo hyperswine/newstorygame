@@ -24,6 +24,7 @@ dashSpeed = 14500.
 dashLength = 208.
 dashRecovery m = if m.dashBoots then 470 else 720.
 jumpBuffer = 112.
+dropSpeed = 5600.
 edgeGrace = 96.
 rad = 280.
 slashWind 3 = 132.
@@ -83,7 +84,10 @@ tick model =
   (m4, c4) = if bursts then ({ m3 | fx = Md.Burst m3.px (m3.py + 180) m3.aim 1500 :: m3.fx }, "burst" :: Nil)
              else (m3, Nil);
   (charged, bolts) = if startsLightning then castLightning m4 else (m4, Nil);
-  cl = not dashing and onLadder charged (Lv.climbs charged.area);
+  top = Md.feet charged;
+  drop = charged.dropFor > 0 and charged.ground and top > Lv.groundTop and not casting and not dashing;
+  dropDeck = drop and onLift charged;
+  cl = not dashing and not drop and charged.dropTop == 0 and onLadder charged (Lv.climbs charged.area);
   mvx = (if left charged then 0 - 1 else 0) + (if right charged then 1 else 0);
   m5 = if dashing then { charged | vx = charged.face * dashSpeed, vy = charged.vy + grav * dt / 1000 }
        else if not cl and not casting then { charged | vx = mvx * speed, vy = charged.vy + grav * dt / 1000 }
@@ -91,19 +95,26 @@ tick model =
        else { charged | vx = 0, vy = 0 };
   m6 = if cl then climbMove m5 else m5;
   jump = m6.jumpFor > 0 and (m6.ground or m6.edgeFor > 0) and not cl and not casting and not dashing;
-  m7 = { m6 | vy = if jump then jumpForce else m6.vy,
-               jumpFor = if jump or cl then 0 else Pr.dec m6.jumpFor dt,
-               edgeFor = if jump or cl then 0 else if m6.ground then edgeGrace else Pr.dec m6.edgeFor dt };
+  m7 = { m6 | vy = if drop then 0 - dropSpeed else if jump then jumpForce else m6.vy,
+               dropFor = if drop or m6.ground then 0 else Pr.dec m6.dropFor dt,
+               dropTop = if drop then top else m6.dropTop,
+               dropLift = if drop then dropDeck else m6.dropLift,
+               jumpFor = if drop or jump or cl then 0 else Pr.dec m6.jumpFor dt,
+               edgeFor = if drop or jump or cl then 0 else if m6.ground then edgeGrace else Pr.dec m6.edgeFor dt };
   m8 = { m7 | px = m7.px + m7.vx * dt / 1000, py = m7.py + m7.vy * dt / 1000 };
   (leftEdge, rightEdge) = Lv.bounds m8.area;
   m9 = { m8 | px = M.clamp leftEdge rightEdge m8.px };
   home = Lv.safeX m9.area;
   m10 = if m9.py < fallOut then { m9 | px = home, py = Lv.safeY, cam = home,
                                     vx = 0, vy = 0, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0, fx = Nil,
+                                    dropFor = 0, dropTop = 0, dropLift = False,
                                     dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
                                     message = "Back at the checkpoint. Your progress is safe.",
                                     messageUntil = m9.ms + 4000 } else m9;
-  landed = collide { m10 | ground = False };
+  contact = collide { m10 | ground = False };
+  clearDrop = contact.ground or (contact.py - rad < contact.dropTop - 200 and
+              (not contact.dropLift or contact.py - rad < contact.liftY - 200));
+  landed = if contact.dropTop > 0 and clearDrop then { contact | dropTop = 0, dropLift = False } else contact;
   framed = { landed | cam = Pr.toward landed.cam landed.px 70 };
   (picked, pickups) = lootGo framed framed.loot Nil Nil;
   (struck, impacts) = fxGo { picked | fx = Nil } picked.fx Nil Nil;
@@ -118,8 +129,11 @@ advanceLift m =
     step = if m.liftJob == Md.Fixed then 80 else 39;
     y = if m.liftY < m.liftTarget then M.min m.liftTarget (m.liftY + step)
         else M.max m.liftTarget (m.liftY - step);
-    aboard = m.ground and Md.feet m == m.liftY and M.abs (m.px - Lv.liftX) < Lv.liftWidth / 2 + rad;
+    aboard = onLift m;
     { m | liftY = y, py = if aboard then m.py + y - m.liftY else m.py }.
+
+onLift m = m.area == Lv.Glasswind and m.ground and Md.feet m == m.liftY and
+           M.abs (m.px - Lv.liftX) < Lv.liftWidth / 2 + rad.
 
 # a ladder holds you still unless you climb it
 climbMove m =
@@ -142,7 +156,7 @@ onLadder m ls = case ls of
 # nicer; the list order it used is kept so replays match it.
 collide m =
   floor = landAll (Lv.platforms m.area) m;
-  if m.area != Lv.Glasswind then floor
+  if m.area != Lv.Glasswind or m.dropLift then floor
   else
     deck = landAll [Lv.liftDeck m.liftY] m;
     if deck.ground and (not floor.ground or deck.py > floor.py) then deck else floor.
@@ -153,7 +167,7 @@ landAll ps acc = case ps of
   | Lv.Plat x top w d h cr cg cb :: more ->
       near = acc.px > x - w / 2 - rad and acc.px < x + w / 2 + rad;
       on = acc.py - rad <= top + 150 and acc.py - rad >= top - 200 and acc.vy <= 0;
-      acc2 = if near and on
+      acc2 = if near and on and (acc.dropTop == 0 or top != acc.dropTop)
              then { acc | py = top + 150 + rad * 300 / 1000, vy = 0, ground = True }
              else acc;
       landAll more acc2.
@@ -195,7 +209,9 @@ lightningHits m ms x floor acc cues = case ms of
       else lightningHits m more x floor (mob :: acc) cues.
 
 # ---- the fight --------------------------------------------------------------------
-slashFx m = { m | fx = Md.Slash (m.px + m.aim * 500) (m.py + 250) m.aim m.step 260 :: m.fx }.
+slashFx m =
+  reach = if m.slashTuned then 940 else 500;
+  { m | fx = Md.Slash (m.px + m.aim * reach) (m.py + 250) m.aim m.step 260 :: m.fx }.
 
 slashForce 3 = 4700.
 slashForce 2 = 750.
@@ -209,8 +225,11 @@ hitAll : unsafe _ -> _ -> _ -> _ -> _ -> _ -> _ -> _ .
 hitAll m ms hx hy face acc cues = case ms of
     Nil -> ({ m | mobs = L.reverse acc }, cues)
   | mob :: more ->
-      height = if mob.kind == Md.Glasswing and mob.lift > 0 then 280 else 1140;
-      live = mob.hp > 0 and M.abs (mob.mx - hx) < 950 and M.abs (mob.base + mob.lift + 280 - hy) < height;
+      wing = mob.kind == Md.Glasswing and mob.lift > 0;
+      height = if m.slashTuned then (if wing then 450 else 1520) else (if wing then 280 else 1140);
+      ahead = (mob.mx - hx) * face;
+      reach = if m.slashTuned then 1850 else 950;
+      live = mob.hp > 0 and ahead > 0 - 950 and ahead < reach and M.abs (mob.base + mob.lift + 280 - hy) < height;
       if live then
         (m2, mob2, cs) = if mob.kind == Md.Machine or En.braced m mob
           then (guardSpark m mob, mob, ["guard"])

@@ -40,6 +40,7 @@ damage m =
     x = Lv.safeX m.area;
     ({ m | health = Md.maxHealth, invul = 1800, px = x, py = Lv.safeY, vx = 0, vy = 0, cam = x, ground = True,
            jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+         dropFor = 0, dropTop = 0, dropLift = False,
            dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
            slash = 0, burst = 0, sCast = 0, bCast = 0, chain = 0, chainMs = 0, step = 1,
            message = "Back at the checkpoint. Your progress is safe.", messageUntil = m.ms + 4000 },

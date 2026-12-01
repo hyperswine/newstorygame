@@ -110,6 +110,7 @@ gardenTop = 3300.
 roofTop = 2260.
 roofCacheX = 11500.
 
+bladeBenchX = 1200.
 cisternHatchX = 9840.
 shortcutX = 18600.
 sluiceX = 7190.
@@ -172,9 +173,9 @@ exits Glasswind = Nil.
 exits Cistern = [Exit (0 - 5820) "Glasswind Terrace" Glasswind (cisternHatchX - 1100)].
 
 # Interactions use the same anchor for their drawing and proximity check.
-SiteKind = Type (Mechanic | SignalBox | RelayCase | PumpControls | ReturnValve | Tram | GlassTram | DashPost | Keeper | LiftControl | GardenRelay | RoofCache | CisternHatch | CoilCache | Sluice | TerraceShortcut).
+SiteKind = Type (Mechanic | SignalBox | RelayCase | PumpControls | ReturnValve | Tram | GlassTram | DashPost | Keeper | LiftControl | GardenRelay | RoofCache | CisternHatch | CoilCache | Sluice | TerraceShortcut | BladeBench).
 Site = Type (Site kind x top).
-sites Station = [Site Mechanic (0 - 3600) 400, Site Tram 3800 400].
+sites Station = [Site Mechanic (0 - 3600) 400, Site BladeBench bladeBenchX groundTop, Site Tram 3800 400].
 sites Railworks = [Site SignalBox signalX 2900, Site RelayCase 15700 400].
 sites Pump = [Site PumpControls 5100 400, Site Tram 7300 400,
               Site GlassTram 10100 400, Site ReturnValve valveX valveTop].

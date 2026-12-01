@@ -120,7 +120,14 @@ siteEnt m kind x y es = case kind of
   | Lv.TerraceShortcut -> serviceDoor es x y (opaque 665 975 756)
   | Lv.CoilCache -> fixture x y (opaque 328 474 488) (opaque 750 972 1000) es
   | Lv.Sluice -> cisternRelay m es x y
+  | Lv.BladeBench -> bladeBench x y m.slashTuned es
   | Lv.Tram -> tramStop x y m es.
+
+bladeBench x y tuned es =
+  post = ent es "cube" (x,y + 270,0 - 420) 0 (380,540,400) (opaque 417 315 250);
+  block = ent post "cube" (x,y + 575,0 - 415) 0 (980,150,510) (opaque 320 407 450);
+  spark = if tuned then opaque 1000 773 359 else opaque 661 932 1000;
+  tilt block "effect_spark" (x,y + 710,0 - 235) (0,0,390) (800,530,410) spark.
 
 serviceDoor es x y tint =
   back = ent es "cube" (x,y + 980,0 - 475) 0 (1120,1960,310) (opaque 164 283 315);
@@ -529,7 +536,8 @@ fxEnt m f es = case f of
       scatter strokes x (y + 1875) (actorZ + 535) 1 (244 - life) 5 0 (c4 660 933 1000 980)
   | Md.Slash x y face step life ->
       age = 260 - life;
-      size = (if step == 3 then 1450 else 1100) + age * 2;
+      base = if step == 3 then 1450 else 1100;
+      size = (if m.slashTuned then base * 160 / 100 else base) + age * 2;
       power = life * 1000 / 260;
       yaw = if face > 0 then 0 else 3142;
       swish = if step == 2 then 270 - age * 2 else age * 3 - 500;
@@ -538,7 +546,15 @@ fxEnt m f es = case f of
         (size, size, 1160) tint;
       sheen = tilt haze "blade_trail" (x + face * 100, y + 50, actorZ + 478) (0, yaw, face * (swish + 95))
         (size * 83 / 100, size * 87 / 100, 950) (c4 875 997 1000 (power * 84 / 100));
-      scatter sheen (x + face * 410) y (actorZ + 510) face age (if step == 3 then 7 else 4) 0 tint
+      if m.slashTuned then
+        gold = c4 1000 740 373 (power * 83 / 100);
+        echo = tilt sheen "blade_trail" (x + face * 190, y + 110, actorZ + 532)
+          (0, yaw, face * (swish - 178)) (size * 113 / 100, size * 108 / 100, 740) gold;
+        sparks = scatter echo (x + face * 690) y (actorZ + 565) face age 9 0 gold;
+        if age < 95 then tilt sparks "effect_spark" (x + face * 580,y + 165,actorZ + 592)
+          (0,0,face * 420) (985,285,220) (c4 1000 987 787 (power * 86 / 100))
+        else sparks
+      else scatter sheen (x + face * 410) y (actorZ + 510) face age (if step == 3 then 7 else 4) 0 tint
   | Md.Burst x y face life ->
       size = if m.glove then 435 else 315;
       beat = (1500 - life) % 200;

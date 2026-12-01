@@ -38,6 +38,7 @@ prompt m kind = case kind of
   | Lv.Sluice -> if m.cistern == Md.Opened then "Take the shortcut to Glasswind"
                  else if m.cistern == Md.Charged then "Open the sluice" else "Inspect the sluice relay"
   | Lv.TerraceShortcut -> "Take the shortcut to Siltglass"
+  | Lv.BladeBench -> if m.lvl < 2 or m.slashTuned then "Inspect the blade bench" else "Temper Slash"
   | Lv.Tram -> tramPrompt m.
 
 tramPrompt m = if m.quest == Md.Restored then "Choose a tram destination" else "Check tram service".
@@ -123,6 +124,10 @@ useSite m (Lv.Site kind _ _) = case kind of
     | Md.Charged -> (say "Sluice open. The service shaft now connects to Glasswind." { m | cistern = Md.Opened }, ["level"])
     | Md.Opened -> (say "Back at the Glasswind service shaft." (Md.enter Lv.Glasswind Lv.shortcutX m), ["travel"]))
   | Lv.TerraceShortcut -> moveCistern m Lv.sluiceX Lv.sluiceTop
+  | Lv.BladeBench ->
+      if m.slashTuned then (say "The tempered blade leaves a wider, brighter sweep." m, Nil)
+      else if m.lvl < 2 then (say "Reach level 2 to temper your Slash at this bench." m, Nil)
+      else (say "Slash tempered. Press Q to sweep a wider area." { m | slashTuned = True }, ["level"])
   | Lv.Tram -> openTram m False.
 
 moveCistern m x top =
@@ -132,7 +137,7 @@ moveCistern m x top =
 openTram m east =
   if m.quest != Md.Restored then (say "Tram service suspended. Restore the Lantern Pump." m, Nil)
   else ({ m | tramOpen = True, tramSecond = east, down = [Pr.kInteract], vx = 0,
-              jumpFor = 0, dashRequest = False, lightningRequest = False, slashFor = 0, burstFor = 0 }, Nil).
+              jumpFor = 0, dropFor = 0, dashRequest = False, lightningRequest = False, slashFor = 0, burstFor = 0 }, Nil).
 
 tramOptions Lv.Station = (Lv.Pump, Lv.Glasswind).
 tramOptions Lv.Pump = (Lv.Station, Lv.Glasswind).

@@ -44,7 +44,7 @@ checkout-built CoScad binary.
 
 ## Controls
 
-Use Left and Right to walk, Up and Down to climb, and **Space** to jump.
+Use Left and Right to walk, Up and Down to climb, and **Space** to jump. Hold **Down** and press **Space** to drop through a raised platform.
 Press **Up** at a map exit to travel, or **F** to interact with people, objects,
 and the tram. **Esc** closes the tram board or saves and quits. **P** captures a frame. Walk into loot to take it.
 
@@ -52,7 +52,7 @@ and the tram. **Esc** closes the tram board or saves and quits. **P** captures a
 **R** casts upward Lightning at level 5. **M** toggles music. Jump accepts a quick tap just before
 landing or just after leaving a ledge.
 
-Level 2 unlocks a three-hit Slash combo. Tap **Q** again as a hit lands, or hold
+Level 2 unlocks a three-hit Slash combo. At level 2, press **F** at the blade bench just west of the Bellroot tram to **Temper Slash**. The upgrade widens the hit area and adds a gold trail and sparks. Tap **Q** again as a hit lands, or hold
 it to keep swinging. The HUD tracks the combo and highlights the finisher.
 Moss Hoppers crouch before they leap.
 Rivet Beetles brace with their orange shield raised. Strike from behind or wait

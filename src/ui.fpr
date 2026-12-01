@@ -137,7 +137,8 @@ panelFor m =
 
 combo m =
   n = if m.chainMs > 0 then m.chain else 0;
-  chip (if n == 3 then (1000, 756, 455) else accentSoft) "Slash {n}/3".
+  name = if m.slashTuned then "Tempered" else "Slash";
+  chip (if n == 3 or m.slashTuned then (1000, 756, 455) else accentSoft) "{name} {n}/3".
 
 level m = Box [Row, Gap 6, Mid] [Lbl [Fs 11, Fg dim] "LV", Lbl [Fs 16, Fg ink] "{m.lvl}"].
 
