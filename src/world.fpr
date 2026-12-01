@@ -243,7 +243,7 @@ guardSpark m mob =
 # knockback, flash, a hit point; a kill pays xp and may drop loot
 hurt : unsafe _ -> _ -> _ -> _ -> _ .
 hurt m mob damage knockback =
-  mob1 = { mob | kb = knockback, flash = 220, hp = M.max 0 (mob.hp - damage) };
+  mob1 = { mob | kb = knockback, flash = 220, aggro = if En.roams mob then 3200 else 0, hp = M.max 0 (mob.hp - damage) };
   hit = { m | fx = Md.Impact mob.mx (mob.base + mob.lift + 420) 300 :: m.fx };
   if mob1.hp > 0 then (hit, mob1, ["hit"])
   else
@@ -251,7 +251,7 @@ hurt m mob damage knockback =
     m2 = Xp.feedback hit (gainXp { hit | seed = s } (12 + s % 8));
     m3 = case mob.kind of
         Md.Machine -> Q.say "Machine disabled. Jump the gap and open the return valve in the east gallery." { m2 | machineDown = True }
-      | Md.Ram -> if mob.base == Lv.gardenTop then
+      | Md.Ram -> if mob.homeBase == Lv.gardenTop then
           Q.say "Garden landing clear. Use the relay to restart freight service." { m2 | liftJob = Md.Cleared }
         else m2
       | Md.Beetle -> { m2 | loot = dropAt 4 mob.mx mob.base :: m2.loot }

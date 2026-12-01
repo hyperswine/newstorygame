@@ -4,6 +4,8 @@ M = use "std/math".
 L = use "std/list".
 Lv = use "level".
 Md = use "model".
+Nav = use "navigation".
+O = use "std/option".
 
 windTime Md.Hopper = 435.
 windTime Md.Beetle = 560.
@@ -55,8 +57,8 @@ go m dt mobs acc cues = case mobs of
   | mob :: more ->
       if mob.hp <= 0 then
         if mob.returnsAt > 0 and m.ms >= mob.returnsAt and
-           (M.abs (m.px - mob.home) >= 1250 or M.abs (Md.feet m - mob.base) >= 1250) then
-          go m dt more (Md.enemy mob.kind mob.home mob.base 450 mob.cr mob.cg mob.cb :: acc) cues
+           (M.abs (m.px - mob.home) >= 1250 or M.abs (Md.feet m - mob.homeBase) >= 1250) then
+          go m dt more (Md.enemy mob.kind mob.home mob.homeBase 450 mob.cr mob.cg mob.cb :: acc) cues
         else if mob.returnsAt > 0 or mob.dead > dt then
           go m dt more ({ mob | dead = Pr.dec mob.dead dt } :: acc) cues
         else go m dt more acc cues
@@ -66,14 +68,16 @@ go m dt mobs acc cues = case mobs of
 
 advance m dt mob =
   kb = mob.kb * 820 / 1000;
-  next = { mob | kb = kb, mx = clampMotion mob (kb * dt * 7 / 1000),
-                 flash = Pr.dec mob.flash dt, timer = Pr.dec mob.timer dt };
-  close = M.abs (m.px - mob.mx) < reach mob.kind and M.abs (Md.feet m - mob.base) < (if mob.kind == Md.Glasswing then 610 else 1100);
+  next = { mob | kb = kb, mx = if mob.hopLeft > 0 then mob.mx else clampMotion m mob (kb * dt * 7 / 1000),
+                 aggro = notice m mob dt, flash = Pr.dec mob.flash dt, timer = Pr.dec mob.timer dt };
+  height = if canChangeFloor mob and roams mob then 580 else if mob.kind == Md.Glasswing then 610 else 1100;
+  close = M.abs (m.px - mob.mx) < reach mob.kind and M.abs (Md.feet m - mob.base) < height;
   case mob.pose of
       Md.Ready ->
-        if close and next.timer == 0 then
+        if next.hopLeft > 0 then (m, hopStep next dt, Nil)
+        else if close and next.timer == 0 and (not (roams mob) or (next.aggro > 0 and not (atCheckpoint m))) then
           (m, { next | pose = Md.Wind, timer = windTime mob.kind, facing = side m.px mob.mx }, ["wind"])
-        else (m, next, Nil)
+        else (m, if next.timer == 0 and roams mob then moveReady m dt next else next, Nil)
     | Md.Wind ->
         if next.timer > 0 then (m, next, Nil)
         else launch m next
@@ -82,14 +86,94 @@ advance m dt mob =
         if next.timer > 0 then (m, next, Nil)
         else (m, { next | pose = Md.Ready, lift = if mob.kind == Md.Glasswing then Md.wingHover else 0 }, Nil).
 
-clampMotion mob offset = if mob.kind == Md.Machine or mob.kind == Md.Thorncap then mob.home
-  else if mob.kind == Md.Glasswing then
-    M.clamp (mob.home - 1000) (mob.home + 1350) (mob.mx + offset)
-  else if mob.kind == Md.Ram and mob.base == Lv.gardenTop then
-    M.clamp (Lv.gardenWest + 450) (Lv.gardenEast - 450) (mob.mx + offset)
+roams mob = mob.kind != Md.Machine and mob.kind != Md.Thorncap.
+gardenGuard mob = mob.kind == Md.Ram and mob.homeBase == Lv.gardenTop.
+canChangeFloor mob = not (gardenGuard mob) and mob.kind != Md.Glasswing.
+
+# Ground-level checkpoints give players a place to recover from pursuing mobs.
+atCheckpoint m = M.abs (m.px - Lv.safeX m.area) < 760 and M.abs (Md.feet m - Lv.groundTop) < 480.
+
+notice m mob dt =
+  distance = M.abs (m.px - mob.mx) + M.abs (Md.feet m - mob.base - mob.lift);
+  homeGap = M.abs (m.px - mob.home) + M.abs (Md.feet m - mob.homeBase);
+  radius = if mob.kind == Md.Ram then 3450 else 3750;
+  if not (roams mob) or atCheckpoint m then 0
+  else if distance <= radius and homeGap <= 9400 then 3200
+  else Pr.dec mob.aggro (dt * (1 + M.max 0 (distance - radius) / 1700 + (if homeGap > 9400 then 2 else 0))).
+
+pace Md.Hopper = 1040.
+pace Md.Beetle = 830.
+pace Md.Ram = 325.
+pace _ = 1120.
+
+recordStep mob x =
+  if x == mob.mx then mob
+  else { mob | mx = x, facing = side x mob.mx, walkPhase = (mob.walkPhase + M.abs (x - mob.mx)) % 900 }.
+
+walkToward m mob target speed dt =
+  if target == mob.mx then mob
   else
-    range = if mob.kind == Md.Ram then 4900 else 1800;
-    M.clamp (mob.home - range) (mob.home + range) (mob.mx + offset).
+    step = M.min (M.abs (target - mob.mx)) (speed * dt / 1000);
+    recordStep mob (clampMotion m mob (side target mob.mx * step)).
+
+patrol m mob dt =
+  radius = if mob.kind == Md.Ram then 300 else 1170;
+  near = mob.home - radius;
+  far = mob.home + radius;
+  if mob.mx < near or mob.mx > far then walkToward m mob mob.home (pace mob.kind) dt
+  else
+    edge = if mob.facing < 0 then near else far;
+    next = walkToward m mob edge (pace mob.kind) dt;
+    if next.mx == mob.mx then { next | facing = 0 - mob.facing } else next.
+
+moveReady m dt mob =
+  speed = pace mob.kind;
+  chasing = mob.aggro > 0;
+  if chasing then
+    seek m dt mob m.px (Md.feet m) (speed * 18 / 10)
+  else if mob.base != mob.homeBase or M.abs (mob.mx - mob.home) > 1200 then seek m dt mob mob.home mob.homeBase speed
+  else patrol m mob dt.
+
+seek m dt mob x y speed =
+  if not (canChangeFloor mob) then walkToward m mob x speed dt
+  else case (Nav.sameStage m.nav mob.mx mob.base, Nav.below m.nav x y) of
+      (O.Some from, O.Some goal) ->
+        if Nav.id from == Nav.id goal then walkToward m mob x speed dt
+        else (case Nav.route m.nav from goal of
+            O.None -> walkToward m mob x speed dt
+          | O.Some (Nav.Step _ _ start endX top takeoffEnd) ->
+              takeoff = M.clamp start takeoffEnd mob.mx;
+              landing = endX + takeoff - start;
+              if M.abs (mob.mx - takeoff) > 60 then walkToward m mob takeoff speed dt
+              else
+                span = if mob.base == top and M.abs (takeoff - landing) < 110 then 100 else 490;
+                face = if landing == mob.mx then mob.facing else side landing mob.mx;
+                hopStep { mob | hopFrom = mob.mx, hopX = landing, hopY = top, hopLeft = span, hopSpan = span,
+                                facing = face } dt)
+    | _ -> walkToward m mob x speed dt.
+
+hopStep mob dt =
+  left = Pr.dec mob.hopLeft dt;
+  if left == 0 then { mob | mx = mob.hopX, base = mob.hopY, lift = 0, hopLeft = 0 }
+  else
+    span = M.max 1 mob.hopSpan;
+    age = span - left;
+    x = mob.hopFrom + (mob.hopX - mob.hopFrom) * age / span;
+    arc = if mob.hopY < mob.base or span < 150 then 0 else 610 * 4 * age * left / (span * span);
+    { mob | mx = x, lift = (mob.hopY - mob.base) * age / span + arc, hopLeft = left }.
+
+clampMotion m mob offset =
+  x = mob.mx + offset;
+  if not (roams mob) then mob.home
+  else if mob.kind == Md.Glasswing then M.clamp (mob.home - 1000) (mob.home + 1350) x
+  else if gardenGuard mob then M.clamp (Lv.gardenWest + 450) (Lv.gardenEast - 450) x
+  else case Nav.sameStage m.nav mob.mx mob.base of
+      O.Some floor ->
+        (low, high) = Lv.bounds m.area;
+        M.clamp low high (Nav.clampX floor x)
+    | O.None ->
+        range = if mob.kind == Md.Ram then 4900 else 1800;
+        M.clamp (mob.home - range) (mob.home + range) x.
 
 launch m mob =
   if mob.kind == Md.Machine then
@@ -109,7 +193,7 @@ moveAttack m dt mob =
              else if mob.kind == Md.Glasswing then Md.wingHover * mob.timer / span else 0;
     speed = if hopper then 3300 else if mob.kind == Md.Ram then 8200
             else if mob.kind == Md.Glasswing then 4700 else 2450;
-    next = { mob | mx = clampMotion mob (mob.facing * speed * dt / 1000), lift = height };
+    next = { mob | mx = clampMotion m mob (mob.facing * speed * dt / 1000), lift = height };
     touch = M.abs (m.px - next.mx) < (if mob.kind == Md.Ram then 880 else if hopper then 565 else 650) and
       M.abs (Md.feet m - mob.base - height) < 420;
     (changed, cues) = if touch then damage m else (m, Nil);

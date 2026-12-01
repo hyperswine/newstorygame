@@ -55,9 +55,9 @@ checkTrip home boot =
       (toDeck.py == Lv.stationDeckTop + Md.feetOffset and onDeck.quest == Md.Looking);
   firstOpen = release first Pr.kInteract;
   rail = travel (walk firstOpen Pr.kRight 134);
-  firstEnemy = walk (walk rail Pr.kRight 32) Pr.kSlash 64;
-  secondEnemy = walk (walk firstEnemy Pr.kRight 66) Pr.kSlash 64;
-  mainRelay = interact (walk secondEnemy Pr.kRight 327);
+  firstEnemy = walk (walk rail Pr.kRight 15) Pr.kSlash 64;
+  secondEnemy = walk (walk firstEnemy Pr.kRight 55) Pr.kSlash 64;
+  mainRelay = interact (walk secondEnemy Pr.kRight 360);
   _ = checkClass "two main-path fights and the relay also teach Burst" (mainRelay.quest == Md.Carrying and
       mainRelay.lvl == 3 and not mainRelay.signalSeen);
   approach = walk rail Pr.kRight 315;
@@ -286,6 +286,43 @@ checkTemperedSlash home boot =
   enhanced = sceneCount (sceneDyns (Sn.world slash));
   checkClass "Tempered Slash renders more trails and sparks" (enhanced > normal).
 
+checkPatrolAndChase home =
+  west = Md.enter Lv.Wilds (Lv.safeX Lv.Wilds) home;
+  hopper = Md.enemy Md.Hopper 6200 Lv.groundTop 0 390 780 300;
+  far = { west | px = 16200, mobs = [hopper] };
+  patrol = frames 36 far;
+  _ = checkClass "an idle hopper roams without acquiring distant players"
+      (mobX patrol.mobs < hopper.home and mobAggro patrol.mobs == 0);
+  nearby = frames 25 { far | px = 8500 };
+  _ = checkClass "an alerted hopper abandons patrol to follow the player"
+      (mobX nearby.mobs > hopper.home and mobAggro nearby.mobs > 0);
+  drifting = frames 12 { nearby | px = 15000 };
+  _ = checkClass "aggro bleeds after the player leaves detection range"
+      (mobAggro drifting.mobs > 0 and mobAggro drifting.mobs < mobAggro nearby.mobs);
+  dropped = frames 175 { drifting | px = 18300 };
+  _ = checkClass "losing aggro sends the mob back toward its home patrol"
+      (mobAggro dropped.mobs == 0 and M.abs (mobX dropped.mobs - hopper.home) < 1200);
+
+  climber = Md.enemy Md.Hopper 10340 Lv.groundTop 0 390 780 300;
+  position = { west | px = 9790, py = 2210 + Md.feetOffset, ground = True, mobs = [climber] };
+  middle = frames 36 position;
+  _ = checkClass "a pursuit reaches the first shelf on the way to a higher one"
+      (mobBase middle.mobs == Lv.wildsEastShelf or mobHop middle.mobs > 0);
+  top = frames 105 middle;
+  _ = checkClass "a hopper finds a multi-hop path to the player"
+      (mobBase top.mobs == 2210 and mobAggro top.mobs > 0);
+  returning = frames 209 { top | px = 18300, py = Lv.safeY, health = Md.maxHealth, invul = 15000 };
+  _ = checkClass "a mob drops back to its original floor after aggro expires"
+      (mobBase returning.mobs == Lv.groundTop and mobAggro returning.mobs == 0);
+  rooted = Md.enemy Md.Thorncap 0 Lv.groundTop 0 621 442 801;
+  neverMoves = frames 140 { west | px = 2710, mobs = [rooted] };
+  checkClass "Thorncaps keep their rooted ranged behavior" (mobX neverMoves.mobs == 0).
+
+mobX ms = case ms of Nil -> 0 | mob :: _ -> mob.mx.
+mobAggro ms = case ms of Nil -> 0 | mob :: _ -> mob.aggro.
+mobBase ms = case ms of Nil -> 0 | mob :: _ -> mob.base.
+mobHop ms = case ms of Nil -> 0 | mob :: _ -> mob.hopLeft.
+
 checkWilds home =
   west = travel { home | px = Lv.wildsGateX };
   _ = checkClass "Bellroot's west gate reaches the optional wilderness without quest progress"
@@ -443,6 +480,7 @@ main =
   _ = checkClass "a new game begins in Bellroot" (home.area == Lv.Station and count home.mobs == 0);
   _ = checkDrop home;
   _ = checkWilds home;
+  _ = checkPatrolAndChase home;
   _ = checkTemperedSlash home boot;
   _ = checkTrip home boot;
   _ = checkCistern home boot;
@@ -543,7 +581,7 @@ main =
   wide = walk { caster | glove = True } Pr.kBurst 65;
   _ = checkClass "the workshop glove widens the actual Burst collision"
         (Md.minLiveHp narrow.mobs 3 == 3 and Md.minLiveHp wide.mobs 3 == 1);
-  _ = checkEnemies s40;
+  _ = checkEnemies { s40 | px = s40.px + 1000 };
   # ---- the level curve ----
   lv = Wd.gainXp s40 40;
   _ = checkClass "40 xp is level 2, and the next level costs 54"

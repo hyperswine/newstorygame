@@ -11,6 +11,7 @@ Lv = use "level".
 Xp = use "progress".
 L = use "std/list".
 O = use "std/option".
+Nav = use "navigation".
 
 Quest = Type (Unmet | Looking | Carrying | Restored).
 Lift = Type (Waiting | Assigned | Cleared | Fixed).
@@ -37,11 +38,12 @@ wingHover = 460.
 enemy kind x base phase cr cg cb =
   { kind = kind, mx = x, base = base, hp = (if kind == Machine or kind == Ram then 6 else mobHp0),
     kb = 0, flash = 0, dead = 0, returnsAt = 0, cr = cr, cg = cg, cb = cb,
-    home = x, facing = 0 - 1, pose = Ready, timer = phase, lift = if kind == Glasswing then wingHover else 0 }.
+    home = x, homeBase = base, aggro = 0, walkPhase = 0,
+    hopFrom = x, hopX = x, hopY = base, hopLeft = 0, hopSpan = 0, facing = 0 - 1, pose = Ready, timer = phase, lift = if kind == Glasswing then wingHover else 0 }.
 
 # Quest blockers do not return. Other enemies remember their defeat until the
 # timer expires, including while the player visits a different map.
-repeatable mob = mob.kind != Machine and not (mob.kind == Ram and mob.base == Lv.gardenTop).
+repeatable mob = mob.kind != Machine and not (mob.kind == Ram and mob.homeBase == Lv.gardenTop).
 
 respawnDelay Hopper = 14000.
 respawnDelay Beetle = 18000.
@@ -99,7 +101,7 @@ init flags =
          chain = 0, chainMs = 0, step = 1, aim = 1, health = maxHealth, invul = 0,
          lvl = 1, xp = 0, xpNext = Xp.first, slime = 0, coin = 0, herb = 0, gem = 0,
          mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0,
-         area = Lv.Station, quest = Unmet, signalSeen = False, machineDown = False, valveOpen = False,
+         area = Lv.Station, nav = Nav.graph (Lv.platforms Lv.Station), quest = Unmet, signalSeen = False, machineDown = False, valveOpen = False,
          tramOpen = False, tramSecond = False,
          roofFound = False, dashBoots = False, cistern = Unpowered, musicOn = True, respawns = Nil,
          liftJob = Waiting, liftY = Lv.groundTop, liftTarget = Lv.groundTop,
@@ -108,7 +110,7 @@ init flags =
   enter Lv.Station (Lv.safeX Lv.Station) m0.
 
 enter area x m =
-  arrived = { m | area = area, px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
+  arrived = { m | area = area, nav = Nav.graph (Lv.platforms area), px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
                   jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
          dropFor = 0, dropTop = 0, dropLift = False,
                   tramOpen = False, tramSecond = False,

@@ -110,6 +110,11 @@ seconds of game time. A nearby player delays the spawn. Timers carry across
 map visits during the session. The pump boss and the garden's quest-blocking
 Ram stay defeated.
 
+Mobile mobs patrol near their spawn and pursue players along the platforms.
+They can hop to reachable ledges and drop between floors. Aggro fades
+faster at a distance, then they return to their patrol. Thorncaps and the
+Lantern Pump machine are rooted, and the garden Ram guards its own deck.
+
 The original soundtrack is authored in
 [`models/music/siltglass.neomusic`](models/music/siltglass.neomusic).
 To regenerate the MP3 with NeoMusic, run:
