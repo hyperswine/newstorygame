@@ -312,12 +312,25 @@ fxGo m fs acc cues = case fs of
       fxGo m more (if life <= dt then acc else Md.Impact x y (life - dt) :: acc) cues
   | Md.GuardSpark x y life :: more ->
       fxGo m more (if life <= dt then acc else Md.GuardSpark x y (life - dt) :: acc) cues
+  | Md.Seed x y face vy life :: more ->
+      nextX = x + face * 4700 * dt / 1000;
+      nextY = y + vy * dt / 1000;
+      nextVy = vy - 14200 * dt / 1000;
+      touch = M.abs (nextX - m.px) < 460 and M.abs (nextY - m.py - 160) < 440;
+      floor = L.any (seedCrosses nextX y nextY) (Lv.platforms m.area);
+      (changed, sounds) = if touch and not floor then En.damage m else (m, Nil);
+      kept = if touch or floor or life <= dt then acc
+             else Md.Seed nextX nextY face nextVy (life - dt) :: acc;
+      fxGo changed more kept (cues + sounds)
   | Md.Pulse x y face life :: more ->
       next = x + face * 11500 * dt / 1000;
       touch = M.abs (next - m.px) < 425 and M.abs (y - Md.feet m - 430) < 415;
       (changed, sounds) = if touch then En.damage m else (m, Nil);
       kept = if touch or life <= dt then acc else Md.Pulse next y face (life - dt) :: acc;
       fxGo changed more kept (cues + sounds).
+
+seedCrosses x previous next (Lv.Plat mid top width _ _ _ _ _) =
+  previous >= top and next < top and M.abs (x - mid) < width / 2.
 
 burstHit : unsafe _ -> (mobs : List _ | measure mobs) -> _ -> _ -> _ -> _ .
 burstHit m mobs x y radius = case mobs of

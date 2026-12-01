@@ -67,6 +67,14 @@ controls to fit the relay.
 Iona trades a wider Burst glove for two copper teeth. Milestones save to the QOS
 disk and a reopened adventure starts back at Bellroot.
 
+### Briarwood Wilds
+
+Take the west gate out of Bellroot Station for an optional wilderness route
+with fourteen respawning mobs and eight raised platforms. Follow the ground
+trail or climb and jump between the canopy shelves. Thorncaps stay rooted
+and glow before lobbing an arcing seed. Jump over the seed or drop from a
+shelf, then close in while the Thorncap recovers.
+
 ### Glasswind Terrace
 
 After restoring the tram, press **F** at any stop to open the destination board.

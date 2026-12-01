@@ -44,27 +44,29 @@ prompt m kind = case kind of
 tramPrompt m = if m.quest == Md.Restored then "Choose a tram destination" else "Check tram service".
 
 say message m = { m | message = message, messageUntil = m.ms + 6500 }.
-whereNext m = case m.quest of
-    Md.Unmet -> if m.area == Lv.Station then "Talk to Iona at Bellroot Station."
-                else "Head west to Bellroot Station and meet Iona."
-  | Md.Looking ->
-      if m.area == Lv.Station then "Travel east to the Railworks to recover the relay."
-      else if m.area == Lv.Railworks and not m.signalSeen then viaductHint m
-      else "Find the relay on the lower Railworks path."
-  | Md.Carrying -> if m.lvl < 3 then "Train to level 3 or inspect the viaduct signal box."
-                   else if m.valveOpen then "Return west to the pump controls and fit the relay."
-                   else if m.machineDown then "Cross the gap. Open the return valve on the catwalk to the east."
-                   else "Take the relay to the Lantern Pump. Use Burst when the machine winds up."
-  | Md.Restored ->
-      case m.area of
-          Lv.Glasswind -> if m.lvl < 4 then "Read the maintenance drill beside the stop."
-                          else liftObjective m
-        | Lv.Cistern ->
-            if m.cistern == Md.Opened then "Sluice open. Take the shortcut to Glasswind."
-            else if m.cistern == Md.Charged then "Press F at the charged sluice to drain the basin."
-            else if m.lvl < 5 then "Cross the trench and recover the lightning coil."
-            else "Climb the east deck. Stand beneath the relay and press R."
-        | _ -> "Tram running. Choose a destination at any tram stop.".
+whereNext m =
+  if m.area == Lv.Wilds then "Briarwood Wilds. Use the east gate to return to Bellroot."
+  else case m.quest of
+      Md.Unmet -> if m.area == Lv.Station then "Talk to Iona at Bellroot Station."
+                  else "Head west to Bellroot Station and meet Iona."
+    | Md.Looking ->
+        if m.area == Lv.Station then "Travel east to the Railworks to recover the relay."
+        else if m.area == Lv.Railworks and not m.signalSeen then viaductHint m
+        else "Find the relay on the lower Railworks path."
+    | Md.Carrying -> if m.lvl < 3 then "Train to level 3 or inspect the viaduct signal box."
+                     else if m.valveOpen then "Return west to the pump controls and fit the relay."
+                     else if m.machineDown then "Cross the gap. Open the return valve on the catwalk to the east."
+                     else "Take the relay to the Lantern Pump. Use Burst when the machine winds up."
+    | Md.Restored ->
+        case m.area of
+            Lv.Glasswind -> if m.lvl < 4 then "Read the maintenance drill beside the stop."
+                            else liftObjective m
+          | Lv.Cistern ->
+              if m.cistern == Md.Opened then "Sluice open. Take the shortcut to Glasswind."
+              else if m.cistern == Md.Charged then "Press F at the charged sluice to drain the basin."
+              else if m.lvl < 5 then "Cross the trench and recover the lightning coil."
+              else "Climb the east deck. Stand beneath the relay and press R."
+          | _ -> "Tram running. Choose a destination at any tram stop.".
 
 liftObjective m = case m.liftJob of
     Md.Waiting -> "Talk to Mirel at the market about the stalled freight lift."

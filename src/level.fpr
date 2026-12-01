@@ -75,24 +75,27 @@ clouds = [Cloud 1 (0 - 33800) 7000 (0 - 17900) 380 6850,
           Cloud 1 36300 8360 (0 - 21500) 318 7450,
           Cloud 2 47600 7690 (0 - 20800) 286 8100].
 # One map supplies both collision and authored scenery to the normal game.
-Area = Type (Station | Railworks | Pump | Glasswind | Cistern).
+Area = Type (Station | Railworks | Pump | Glasswind | Cistern | Wilds).
 name Station = "Bellroot Station".
 name Railworks = "Overgrown Railworks".
 name Pump = "The Lantern Pump".
 name Glasswind = "Glasswind Terrace".
 name Cistern = "Siltglass Cistern".
+name Wilds = "Briarwood Wilds".
 
 bounds Station = (0 - 9000, 9000).
 bounds Railworks = (0 - 24000, 24000).
 bounds Pump = (0 - 9000, 22100).
 bounds Glasswind = (0 - 8000, 21300).
 bounds Cistern = (0 - 6660, 8670).
+bounds Wilds = (0 - 24300, 18450).
 
 safeX Station = 0 - 6000.
 safeX Railworks = 0 - 8600.
 safeX Pump = 0 - 6500.
 safeX Glasswind = 0 - 4900.
 safeX Cistern = 0 - 5090.
+safeX Wilds = 16450.
 safeY = 634.
 
 stationDeckTop = 1550.
@@ -111,6 +114,13 @@ roofTop = 2260.
 roofCacheX = 11500.
 
 bladeBenchX = 1200.
+wildsGateX = 0 - 8300.
+wildsReturnX = 17600.
+wildsEastShelf = 1260.
+wildsHollowShelf = 1480.
+wildsRidgeShelf = 2260.
+wildsCanopyShelf = 3150.
+wildsWestShelf = 2410.
 cisternHatchX = 9840.
 shortcutX = 18600.
 sluiceX = 7190.
@@ -134,6 +144,16 @@ platforms Cistern = [Plat (0 - 4230) groundTop 5080 11500 3600 414 441 413,
                      Plat (0 - 750) (0 - 500) 2290 8500 3100 267 392 418,
                      Plat 2100 groundTop 4540 11500 3600 425 445 401,
                      Plat 6480 sluiceTop 4750 11500 3850 408 495 468].
+# A continuous route below and a chain of shelves connected by jumps and ladders.
+platforms Wilds = [Plat (0 - 2600) groundTop 46000 17800 6000 306 474 332,
+                   Plat 12600 wildsEastShelf 4430 3200 620 352 516 330,
+                   Plat 7700 2210 4900 2800 710 369 529 365,
+                   Plat 2300 wildsCanopyShelf 4590 3900 910 379 532 362,
+                   Plat (0 - 3100) wildsRidgeShelf 4730 2900 690 403 545 329,
+                   Plat (0 - 8600) wildsHollowShelf 4680 3700 890 318 498 343,
+                   Plat (0 - 13600) wildsWestShelf 4600 3100 810 378 511 360,
+                   Plat (0 - 19100) 3270 5280 3500 740 356 502 357,
+                   Plat (0 - 22100) 1610 3160 2400 670 371 520 323].
 slopes Railworks = ramps.
 slopes _ = Nil.
 climbs Station = [Ladder (0 - 4900) 400 1150].
@@ -146,6 +166,25 @@ climbs Glasswind = [Ladder 7870 groundTop 1100,
 
 climbs Cistern = [Ladder (0 - 400) (0 - 500) 900, Ladder 4470 groundTop (sluiceTop - groundTop)].
 
+climbs Wilds = [Ladder 13400 groundTop (wildsEastShelf - groundTop),
+                Ladder 8840 groundTop 1810,
+                Ladder (0 - 7950) groundTop (wildsHollowShelf - groundTop),
+                Ladder (0 - 14820) groundTop (wildsWestShelf - groundTop),
+                Ladder (0 - 18900) groundTop 2870].
+
+plants Wilds = [Prop 0 15500 (0 - 3100) 143 345 171,
+                Prop 1 11100 (0 - 1900) 159 409 230,
+                Prop 2 9350 (0 - 980) 180 389 198,
+                Prop 0 5450 (0 - 3500) 95 284 152,
+                Prop 3 2400 (0 - 1700) 411 524 498,
+                Prop 0 (0 - 1980) (0 - 4200) 93 340 215,
+                Prop 2 (0 - 4620) (0 - 1200) 249 444 175,
+                Prop 1 (0 - 6730) (0 - 2800) 224 452 219,
+                Prop 0 (0 - 10650) (0 - 3300) 79 291 178,
+                Prop 3 (0 - 12420) (0 - 1300) 393 494 442,
+                Prop 0 (0 - 15040) (0 - 4680) 119 331 202,
+                Prop 2 (0 - 18110) (0 - 1150) 248 430 144,
+                Prop 0 (0 - 21000) (0 - 3630) 77 302 155].
 plants Station = [Prop 0 (0 - 7200) (0 - 2500) 140 220 95,
                   Prop 1 6600 (0 - 2500) 85 220 125,
                   Prop 2 4200 (0 - 1600) 95 175 92].
@@ -165,7 +204,9 @@ skies Cistern = Nil.
 skies _ = clouds.
 
 Exit = Type (Exit x label target arriveX).
-exits Station = [Exit 8200 "Railworks" Railworks (0 - 21700)].
+exits Station = [Exit 8200 "Railworks" Railworks (0 - 21700),
+                 Exit wildsGateX "Briarwood Wilds" Wilds (safeX Wilds)].
+exits Wilds = [Exit wildsReturnX "Bellroot Station" Station (0 - 7200)].
 exits Railworks = [Exit (0 - 23100) "Bellroot Station" Station 6800,
                    Exit 23100 "Lantern Pump" Pump (0 - 6800)].
 exits Pump = [Exit (0 - 8200) "Railworks" Railworks 21700].
@@ -175,6 +216,7 @@ exits Cistern = [Exit (0 - 5820) "Glasswind Terrace" Glasswind (cisternHatchX - 
 # Interactions use the same anchor for their drawing and proximity check.
 SiteKind = Type (Mechanic | SignalBox | RelayCase | PumpControls | ReturnValve | Tram | GlassTram | DashPost | Keeper | LiftControl | GardenRelay | RoofCache | CisternHatch | CoilCache | Sluice | TerraceShortcut | BladeBench).
 Site = Type (Site kind x top).
+sites Wilds = Nil.
 sites Station = [Site Mechanic (0 - 3600) 400, Site BladeBench bladeBenchX groundTop, Site Tram 3800 400].
 sites Railworks = [Site SignalBox signalX 2900, Site RelayCase 15700 400].
 sites Pump = [Site PumpControls 5100 400, Site Tram 7300 400,

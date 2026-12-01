@@ -15,7 +15,7 @@ O = use "std/option".
 Quest = Type (Unmet | Looking | Carrying | Restored).
 Lift = Type (Waiting | Assigned | Cleared | Fixed).
 CisternState = Type (Unpowered | Charged | Opened).
-Enemy = Type (Hopper | Beetle | Machine | Ram | Glasswing).
+Enemy = Type (Hopper | Beetle | Machine | Ram | Glasswing | Thorncap).
 Pose = Type (Ready | Wind | Active | Recover).
 
 # ---- mobs, loot, effects ------------------------------------------------------
@@ -29,7 +29,7 @@ Pose = Type (Ready | Wind | Active | Recover).
 #           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms area }
 #
 # Slash and Impact sit where they happened; Burst travels.
-Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Lightning x y life).
+Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Lightning x y life | Seed x y face vy life).
 
 # ---- the mobs ----------------------------------------------------------------
 mobHp0 = 3.
@@ -47,6 +47,7 @@ respawnDelay Hopper = 14000.
 respawnDelay Beetle = 18000.
 respawnDelay Ram = 24000.
 respawnDelay Glasswing = 20000.
+respawnDelay Thorncap = 17000.
 respawnDelay Machine = 0.
 
 scheduleRespawn m mob tire =
@@ -119,6 +120,7 @@ enter area x m =
       Lv.Railworks -> spawnPack arrived railPack
     | Lv.Pump -> if m.machineDown then arrived else spawnPack arrived pumpPack
     | Lv.Cistern -> spawnPack arrived cisternPack
+    | Lv.Wilds -> spawnPack arrived wildsPack
     | Lv.Glasswind ->
         laneRam = enemy Ram 3800 Lv.groundTop 0 740 455 290;
         gardenRam = enemy Ram 17300 Lv.gardenTop 0 630 491 310;
@@ -131,6 +133,22 @@ railPack = [enemy Hopper (0 - 18100) 400 0 390 780 300,
             enemy Hopper (0 - 12300) 400 300 570 770 320,
             enemy Beetle (0 - 4200) 400 600 760 415 210,
             enemy Beetle 6300 400 900 840 550 230].
+
+# Lower trail and upper route each contain a mix of melee mobs and rooted spitter posts.
+wildsPack = [enemy Hopper 12050 Lv.groundTop 210 559 773 315,
+             enemy Thorncap 9500 Lv.groundTop 440 553 414 780,
+             enemy Beetle 5930 Lv.groundTop 575 753 464 256,
+             enemy Hopper 1570 Lv.groundTop 160 410 771 421,
+             enemy Thorncap (0 - 5420) Lv.groundTop 580 617 378 735,
+             enemy Beetle (0 - 9040) Lv.groundTop 800 691 468 277,
+             enemy Hopper (0 - 13500) Lv.groundTop 990 505 785 309,
+             enemy Thorncap (0 - 19360) Lv.groundTop 430 612 378 735,
+             enemy Hopper 12600 Lv.wildsEastShelf 350 428 758 502,
+             enemy Thorncap 2330 Lv.wildsCanopyShelf 760 624 455 793,
+             enemy Beetle (0 - 3100) Lv.wildsRidgeShelf 870 652 496 317,
+             enemy Hopper (0 - 8750) Lv.wildsHollowShelf 240 405 764 499,
+             enemy Thorncap (0 - 13480) Lv.wildsWestShelf 620 485 383 756,
+             enemy Beetle (0 - 19100) 3270 540 710 492 259].
 
 cisternPack = [enemy Hopper (0 - 2530) Lv.groundTop 380 427 742 543,
                enemy Glasswing 2600 Lv.groundTop 450 445 827 997,

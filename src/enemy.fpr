@@ -10,6 +10,7 @@ windTime Md.Beetle = 560.
 windTime Md.Machine = 1600.
 windTime Md.Ram = 720.
 windTime Md.Glasswing = 620.
+windTime Md.Thorncap = 720.
 activeTime Md.Hopper = 380.
 activeTime Md.Ram = 480.
 activeTime Md.Glasswing = 420.
@@ -19,11 +20,13 @@ recovery Md.Beetle = 1120.
 recovery Md.Machine = 770.
 recovery Md.Ram = 1560.
 recovery Md.Glasswing = 1000.
+recovery Md.Thorncap = 1620.
 reach Md.Hopper = 1420.
 reach Md.Beetle = 1580.
 reach Md.Machine = 9500.
 reach Md.Ram = 3300.
 reach Md.Glasswing = 2200.
+reach Md.Thorncap = 4400.
 
 side x pivot = if x < pivot then 0 - 1 else 1.
 front m mob = (m.px - mob.mx) * mob.facing >= 0.
@@ -79,7 +82,7 @@ advance m dt mob =
         if next.timer > 0 then (m, next, Nil)
         else (m, { next | pose = Md.Ready, lift = if mob.kind == Md.Glasswing then Md.wingHover else 0 }, Nil).
 
-clampMotion mob offset = if mob.kind == Md.Machine then mob.home
+clampMotion mob offset = if mob.kind == Md.Machine or mob.kind == Md.Thorncap then mob.home
   else if mob.kind == Md.Glasswing then
     M.clamp (mob.home - 1000) (mob.home + 1350) (mob.mx + offset)
   else if mob.kind == Md.Ram and mob.base == Lv.gardenTop then
@@ -92,6 +95,9 @@ launch m mob =
   if mob.kind == Md.Machine then
     ({ m | fx = Md.Pulse mob.mx (mob.base + 440) mob.facing 1680 :: m.fx },
      { mob | pose = Md.Recover, timer = recovery mob.kind }, ["pulse"])
+  else if mob.kind == Md.Thorncap then
+    ({ m | fx = Md.Seed (mob.mx + mob.facing * 560) (mob.base + 680) mob.facing 6200 1450 :: m.fx },
+     { mob | pose = Md.Recover, timer = recovery mob.kind }, ["seed"])
   else (m, { mob | pose = Md.Active, timer = activeTime mob.kind }, ["lunge"]).
 
 moveAttack m dt mob =

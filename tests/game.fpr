@@ -286,6 +286,45 @@ checkTemperedSlash home boot =
   enhanced = sceneCount (sceneDyns (Sn.world slash));
   checkClass "Tempered Slash renders more trails and sparks" (enhanced > normal).
 
+checkWilds home =
+  west = travel { home | px = Lv.wildsGateX };
+  _ = checkClass "Bellroot's west gate reaches the optional wilderness without quest progress"
+      (west.area == Lv.Wilds and west.quest == Md.Unmet and west.px == Lv.safeX Lv.Wilds);
+  back = travel { west | px = Lv.wildsReturnX };
+  _ = checkClass "the wilderness's east gate returns to Bellroot" (back.area == Lv.Station);
+  _ = checkClass "the Wilds has fourteen enemies and eight raised platforms"
+      (count west.mobs == 14 and count (Lv.platforms Lv.Wilds) == 9);
+  _ = checkClass "the wilderness scene draws a Thorncap from its baked mesh"
+      (sceneHasMesh "thorncap_crown" (sceneDyns (Sn.world west)));
+  shelf = { west | px = 11600, py = Lv.wildsEastShelf + Md.feetOffset, mobs = Nil };
+  leap = release (walk (press shelf Pr.kJump) Pr.kLeft 40) Pr.kJump;
+  high = frames 20 leap;
+  _ = checkClass "the eastern canopy shelves can be reached by jumping"
+      (high.ground and Md.feet high == 2210);
+  low = frames 42 (release (release (press (press high Pr.kDown) Pr.kJump) Pr.kDown) Pr.kJump);
+  _ = checkClass "drop-through links the canopy back to the ground trail"
+      (low.ground and Md.feet low == Lv.groundTop);
+  plant = Md.enemy Md.Thorncap 0 Lv.groundTop 0 624 455 793;
+  rangeTest = { home | px = 4330, mobs = [plant] };
+  (warned, warning) = frame rangeTest;
+  _ = checkClass "a Thorncap winds up before throwing"
+      (hasMobPose Md.Wind warned.mobs and hasSound "wind" warning and not (hasSeed warned.fx));
+  (fired, cue) = frame (frames 44 warned);
+  _ = checkClass "a Thorncap stays rooted and lobs a seed before recovering"
+      (hasMobPose Md.Recover fired.mobs and hasSound "seed" cue and hasSeed fired.fx);
+  struck = frames 65 fired;
+  _ = checkClass "an unavoided seed damages the player" (struck.health < rangeTest.health);
+  (after, fallen, _) = Wd.hurt west plant 3 0;
+  later = frames 1 { after | mobs = [fallen], ms = fallen.returnsAt };
+  checkClass "Thorncaps use the ordinary mob respawn timer"
+      (fallen.returnsAt == after.ms + 17000 and sumHp later.mobs == 3).
+
+hasSeed : (fx : List Md.Fx | measure fx) -> Bool .
+hasSeed fx = case fx of
+    Nil -> False
+  | Md.Seed _ _ _ _ _ :: _ -> True
+  | _ :: more -> hasSeed more.
+
 checkCistern home boot =
   terrace = Md.enter Lv.Glasswind Lv.cisternHatchX { home | quest = Md.Restored, lvl = 4, xpNext = 48, machineDown = True, valveOpen = True };
   entrance = interact terrace;
@@ -403,6 +442,7 @@ main =
   (home, _) = Game.apply a (Gm.Loaded (Err "no such file")) boot;
   _ = checkClass "a new game begins in Bellroot" (home.area == Lv.Station and count home.mobs == 0);
   _ = checkDrop home;
+  _ = checkWilds home;
   _ = checkTemperedSlash home boot;
   _ = checkTrip home boot;
   _ = checkCistern home boot;

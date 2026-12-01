@@ -38,6 +38,7 @@ skyLight ms pos (r,g,b) (sr,sg,sb) (ar,ag,ab) =
   ambient = (ar - shade / 9,ag - shade / 11,ab - shade / 15);
   [(pos,sun),(fog,ambient)].
 
+lights Lv.Wilds ms = skyLight ms (7200,14600,8400) (972,933,782) (575,747,704) (447,519,505).
 lights Lv.Station ms = skyLight ms (8000,15000,10000) (980,910,765) (565,735,824) (455,477,527).
 lights Lv.Railworks ms = skyLight ms (8000,15000,10000) (945,935,746) (426,619,604) (411,470,471).
 lights Lv.Glasswind ms = skyLight ms (5600,14000,9000) (1000,950,789) (727,824,865) (470,531,569).
@@ -410,8 +411,21 @@ mobEnts m ms es = case ms of
         | Md.Beetle -> beetleEnt anchor mob tint alpha es
         | Md.Machine -> machineEnt anchor mob tint alpha es
         | Md.Ram -> ramEnt anchor mob tint alpha es
+        | Md.Thorncap -> thorncapEnt anchor mob tint alpha es
         | Md.Glasswing -> glasswingEnt anchor mob m.ms tint alpha es;
       mobEnts m more (if alpha == 0 then es else next).
+
+thorncapEnt anchor mob tint a es =
+  charging = mob.pose == Md.Wind and mob.hp > 0;
+  root = c4 376 519 285 a;
+  glow = if charging then c4 995 1000 405 a else c4 488 805 333 a;
+  stalk = part es anchor "thorncap_pod" (0,255,0) (520,2250,930) root;
+  west = part stalk anchor "thorncap_pod" (0 - 187,90,112) (680,540,850) root;
+  east = part west anchor "thorncap_pod" (193,80,163) (790,420,720) root;
+  throat = part east anchor "sphere" (183,525,110) (266,228,233) glow;
+  hood = part throat anchor "thorncap_crown" (0 - 30,682,0) (1060,1170,1060)
+      (if charging then c4 803 541 926 a else tint);
+  part hood anchor "thorncap_pod" (287,562,98) (if charging then (390,420,390) else (245,320,300)) glow.
 
 hopperEnt anchor mob tint a es =
   crouch = mob.pose == Md.Wind;
@@ -576,6 +590,14 @@ fxEnt m f es = case f of
       flash = ent es "arc" (x, y, actorZ + 410) 0 (175 + age, 175 + age, 140)
         (c4 1000 850 406 (life * 1000 / 240));
       scatter flash x y (actorZ + 495) 1 age 4 0 (c4 1000 825 389 (life * 1000 / 240))
+  | Md.Seed x y face vy life ->
+      alpha = M.min 1000 (life * 4);
+      yaw = if face > 0 then 0 else 3142;
+      angle = face * vy / 12;
+      halo = tilt es "thorncap_pod" (x - face * 140,y,actorZ + 362) (0,yaw,angle)
+        (730,570,340) (c4 516 873 270 (alpha * 46 / 100));
+      tilt halo "thorncap_pod" (x,y,actorZ + 420) (0,yaw,angle) (495,495,460)
+        (c4 896 1000 377 alpha)
   | Md.Pulse x y face life ->
       power = M.min 950 life;
       yaw = if face > 0 then 0 else 3142;

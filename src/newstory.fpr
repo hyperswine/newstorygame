@@ -43,6 +43,7 @@ riff "travel" = Sfx.pick.
 riff "wind" = Sfx.shot.
 riff "lunge" = Sfx.attack.
 riff "pulse" = Sfx.shot.
+riff "seed" = Sfx.pick + Sfx.shot.
 riff "guard" = Sfx.hit.
 riff "interrupt" = Sfx.pick.
 riff "hurt" = Sfx.hit.

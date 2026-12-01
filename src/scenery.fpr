@@ -10,7 +10,18 @@ decorate put m es = case m.area of
   | Lv.Railworks -> railworks put es
   | Lv.Pump -> pump put es m.valveOpen
   | Lv.Glasswind -> glasswind put es (m.liftJob == Md.Fixed)
-  | Lv.Cistern -> cistern put es (m.cistern == Md.Opened).
+  | Lv.Cistern -> cistern put es (m.cistern == Md.Opened)
+  | Lv.Wilds -> wilds put es.
+
+wilds put es =
+  high = orb put es (0 - 10900,0 - 3700,0 - 25400) (23600,13700,10800) (312,530,511);
+  basin = orb put high (7200,0 - 5100,0 - 21100) (27800,13400,11500) (352,572,512);
+  outcrop = orb put basin (0 - 18400,0 - 2000,0 - 16700) (19100,10700,8500) (302,475,451);
+  pool = box put outcrop (0 - 6440,177,0 - 7840) (10100,160,4610) (242,521,485);
+  stone = box put pool (0 - 300,1920,0 - 4020) (870,3140,890) (376,480,447);
+  brace = box put stone (0 - 1850,1650,0 - 4890) (750,2600,1120) (390,475,419);
+  moss = orb put brace (0 - 1850,2940,0 - 4240) (1040,358,534) (284,580,384);
+  lamp put (lamp put moss 16150 Lv.groundTop) (0 - 7960) Lv.wildsHollowShelf.
 
 cistern put es drained =
   cavern = box put es (980,2070,0 - 10500) (19700,13600,1210) (214,358,373);

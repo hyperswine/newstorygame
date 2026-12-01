@@ -1,0 +1,6 @@
+// The thin skirt keeps the spore cap distinct from Bellroot's helmets.
+lobes = poly 0.54 0.00 0.32 0.13 0.27 0.35 0.03 0.29 -0.24 0.36 -0.31 0.12 -0.50 -0.04 -0.28 -0.19 -0.22 -0.35 0.02 -0.27 0.32 -0.30 0.37 -0.11
+rim = ⬈ 0.91 0.93 1 lobes
+shoulder = χ -0.09 (⬈ 0.78 0.79 1 lobes)
+tip = χ -0.17 (⬈ 0.38 0.45 1 lobes)
+main = loft -0.12 (⬈ 0.73 0.73 1 lobes) -0.03 lobes 0.105 rim 0.255 shoulder 0.36 tip
