@@ -52,20 +52,22 @@ downKey m = held m Pr.kDown.
 tick : unsafe _ -> _ .
 tick model =
   m = advanceLift model;
+  frozen = m.hitStop > 0;
   casting = m.sCast > 0 or m.bCast > 0;
-  startsDash = m.dashRequest and m.lvl >= 4 and m.dashCool == 0 and m.ground and not casting;
+  startsDash = not frozen and m.dashRequest and m.lvl >= 4 and m.dashCool == 0 and m.ground and not casting;
   dash = if startsDash then dashLength else Pr.dec m.dashFor dt;
   dashing = dash > 0;
-  face = if dashing and not startsDash then m.face
+  face = if frozen then m.face
+         else if dashing and not startsDash then m.face
          else if left m then 0 - 1 else if right m then 1 else m.face;
-  startsLightning = m.lightningRequest and m.lvl >= 5 and m.lightningCool == 0 and not casting and not dashing;
-  startsSlash = not startsLightning and not dashing and (held m Pr.kSlash or m.slashFor > 0) and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
-  startsBurst = not startsLightning and not dashing and m.lvl >= 3 and not startsSlash and (held m Pr.kBurst or m.burstFor > 0) and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
+  startsLightning = not frozen and m.lightningRequest and m.lvl >= 5 and m.lightningCool == 0 and not casting and not dashing;
+  startsSlash = not frozen and not startsLightning and not dashing and (held m Pr.kSlash or m.slashFor > 0) and m.slash == 0 and m.sCast == 0 and m.bCast == 0;
+  startsBurst = not frozen and not startsLightning and not dashing and m.lvl >= 3 and not startsSlash and (held m Pr.kBurst or m.burstFor > 0) and m.burst == 0 and m.bCast == 0 and m.sCast == 0;
   step = if startsSlash then nextSlash m else m.step;
   aim = if startsSlash or startsBurst then face else m.aim;
   # a cast fires on the frame its wind-up runs out, then it is on cooldown
-  fires = m.sCast > 0 and m.sCast - dt <= 0;
-  bursts = m.bCast > 0 and m.bCast - dt <= 0;
+  fires = not frozen and m.sCast > 0 and m.sCast - dt <= 0;
+  bursts = not frozen and m.bCast > 0 and m.bCast - dt <= 0;
   m1 = { m | dashFor = dash, dashRequest = False,
              dashCool = if startsDash then dashRecovery m else Pr.dec m.dashCool dt,
              lightningRequest = False, lightningCool = if startsLightning then lightningCooldown else Pr.dec m.lightningCool dt,
@@ -73,11 +75,12 @@ tick model =
              burst = if startsBurst then burstCool else Pr.dec m.burst dt,
              slashFor = if startsSlash then 0 else Pr.dec m.slashFor dt,
              burstFor = if startsBurst then 0 else Pr.dec m.burstFor dt,
-             sCast = Pr.dec (if startsSlash then slashWind step else m.sCast) dt,
-             bCast = Pr.dec (if startsBurst then burstWind else m.bCast) dt,
+             sCast = if frozen then m.sCast else Pr.dec (if startsSlash then slashWind step else m.sCast) dt,
+             bCast = if frozen then m.bCast else Pr.dec (if startsBurst then burstWind else m.bCast) dt,
              chain = if fires then step else m.chain,
              chainMs = if fires then 800 else Pr.dec m.chainMs dt,
-             step = step, aim = aim, face = face, ms = m.ms + dt, invul = Pr.dec m.invul dt };
+             step = step, aim = aim, face = face, ms = m.ms + dt, invul = Pr.dec m.invul dt,
+             hitStop = Pr.dec m.hitStop dt, shake = M.max 0 (m.shake - Md.punchDecay) };
   (m3, c2) = if fires then strike (slashFx m1) (m1.px + aim * 750) (m1.py + 180) aim
              else (m1, Nil);
   c3 = if fires then "slash" :: c2 else c2;
@@ -85,23 +88,24 @@ tick model =
              else (m3, Nil);
   (charged, bolts) = if startsLightning then castLightning m4 else (m4, Nil);
   top = Md.feet charged;
-  drop = charged.dropFor > 0 and charged.ground and top > Lv.groundTop and not casting and not dashing;
+  drop = not frozen and charged.dropFor > 0 and charged.ground and top > Lv.groundTop and not casting and not dashing;
   dropDeck = drop and onLift charged;
-  cl = not dashing and not drop and charged.dropTop == 0 and onLadder charged (Lv.climbs charged.area);
+  cl = not frozen and not dashing and not drop and charged.dropTop == 0 and onLadder charged (Lv.climbs charged.area);
   mvx = (if left charged then 0 - 1 else 0) + (if right charged then 1 else 0);
-  m5 = if dashing then { charged | vx = charged.face * dashSpeed, vy = charged.vy + grav * dt / 1000 }
+  m5 = if frozen then charged
+       else if dashing then { charged | vx = charged.face * dashSpeed, vy = charged.vy + grav * dt / 1000 }
        else if not cl and not casting then { charged | vx = mvx * speed, vy = charged.vy + grav * dt / 1000 }
        else if casting then { charged | vx = charged.vx * 55 / 100, vy = charged.vy + grav * dt / 1000 }
        else { charged | vx = 0, vy = 0 };
   m6 = if cl then climbMove m5 else m5;
-  jump = m6.jumpFor > 0 and (m6.ground or m6.edgeFor > 0) and not cl and not casting and not dashing;
-  m7 = { m6 | vy = if drop then 0 - dropSpeed else if jump then jumpForce else m6.vy,
+  jump = not frozen and m6.jumpFor > 0 and (m6.ground or m6.edgeFor > 0) and not cl and not casting and not dashing;
+  m7 = if frozen then m6 else { m6 | vy = if drop then 0 - dropSpeed else if jump then jumpForce else m6.vy,
                dropFor = if drop or m6.ground then 0 else Pr.dec m6.dropFor dt,
                dropTop = if drop then top else m6.dropTop,
                dropLift = if drop then dropDeck else m6.dropLift,
                jumpFor = if drop or jump or cl then 0 else Pr.dec m6.jumpFor dt,
                edgeFor = if drop or jump or cl then 0 else if m6.ground then edgeGrace else Pr.dec m6.edgeFor dt };
-  m8 = { m7 | px = m7.px + m7.vx * dt / 1000, py = m7.py + m7.vy * dt / 1000 };
+  m8 = if frozen then m7 else { m7 | px = m7.px + m7.vx * dt / 1000, py = m7.py + m7.vy * dt / 1000 };
   (leftEdge, rightEdge) = Lv.bounds m8.area;
   m9 = { m8 | px = M.clamp leftEdge rightEdge m8.px };
   home = Lv.safeX m9.area;
@@ -109,6 +113,7 @@ tick model =
                                     vx = 0, vy = 0, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0, fx = Nil,
                                     dropFor = 0, dropTop = 0, dropLift = False,
                                     dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
+                                    hitStop = 0, shake = 0,
                                     message = "Back at the checkpoint. Your progress is safe.",
                                     messageUntil = m9.ms + 4000 } else m9;
   contact = collide { m10 | ground = False };
@@ -118,7 +123,8 @@ tick model =
   framed = { landed | cam = Pr.toward landed.cam landed.px 70 };
   (picked, pickups) = lootGo framed framed.loot Nil Nil;
   (struck, impacts) = fxGo { picked | fx = Nil } picked.fx Nil Nil;
-  (next, foes) = En.go struck dt struck.mobs Nil Nil;
+  (moved, foes) = En.go struck dt struck.mobs Nil Nil;
+  next = maybeRefill moved;
   dashCue = if startsDash then ["dash"] else Nil;
   (next, dashCue + c3 + c4 + bolts + pickups + impacts + foes).
 
@@ -240,15 +246,23 @@ hitAll m ms hx hy face acc cues = case ms of
 guardSpark m mob =
   { m | fx = Md.GuardSpark mob.mx (mob.base + mob.lift + 530) 240 :: m.fx }.
 
-# knockback, flash, a hit point; a kill pays xp and may drop loot
+# knockback, flash, a hit point; a kill pays xp and may drop loot.
+# Hitstop freezes the courier and the struck mob for a few ticks; a Pop is
+# the rising damage number. Heavy hits (the finisher or Burst) also punch the camera.
 hurt : unsafe _ -> _ -> _ -> _ -> _ .
 hurt m mob damage knockback =
-  mob1 = { mob | kb = knockback, flash = 220, aggro = if En.roams mob then 3200 else 0, hp = M.max 0 (mob.hp - damage) };
-  hit = { m | fx = Md.Impact mob.mx (mob.base + mob.lift + 420) 300 :: m.fx };
-  if mob1.hp > 0 then (hit, mob1, ["hit"])
+  heavy = damage >= 2;
+  stop = if heavy then Md.hitStopHeavy else Md.hitStopLight;
+  mob1 = { mob | kb = knockback, flash = 220, aggro = if En.roams mob then 3200 else 0, hp = M.max 0 (mob.hp - damage), hold = stop };
+  popped = addPop { m | fx = Md.Impact mob.mx (mob.base + mob.lift + 420) 300 :: m.fx,
+                        hitStop = stop,
+                        shake = if heavy then Md.punch else m.shake,
+                        shakeDir = if heavy then (if m.aim == 0 then 1 else m.aim) else m.shakeDir }
+               mob.mx (mob.base + mob.lift + 580) damage;
+  if mob1.hp > 0 then (popped, mob1, ["hit"])
   else
-    s = Pr.rnd hit.seed;
-    m2 = Xp.feedback hit (gainXp { hit | seed = s } (12 + s % 8));
+    s = Pr.rnd popped.seed;
+    m2 = Xp.feedback popped (gainXp { popped | seed = s } (12 + s % 8));
     m3 = case mob.kind of
         Md.Machine -> Q.say "Machine disabled. Jump the gap and open the return valve in the east gallery." { m2 | machineDown = True }
       | Md.Ram -> if mob.homeBase == Lv.gardenTop then
@@ -256,9 +270,9 @@ hurt m mob damage knockback =
         else m2
       | Md.Beetle -> { m2 | loot = dropAt 4 mob.mx mob.base :: m2.loot }
       | _ -> if s / 3 % 1000 < 700 then { m2 | loot = dropAt (s / 7 % 4) mob.mx mob.base :: m2.loot } else m2;
-    cues = if m3.lvl > hit.lvl then ["level", "kill"] else ["kill"];
+    cues = if m3.lvl > popped.lvl then ["level", "kill"] else ["kill"];
     (next, fallen) = Md.scheduleRespawn m3 mob { mob1 | dead = 1200 };
-    (next, fallen, cues).
+    (scheduleRefill next mob, fallen, cues).
 
 dropAt kind x y =
   (cr, cg, cb) = lootColour kind;
@@ -310,6 +324,8 @@ fxGo m fs acc cues = case fs of
       fxGo m more (if life <= dt then acc else Md.Lightning x y (life - dt) :: acc) cues
   | Md.Impact x y life :: more ->
       fxGo m more (if life <= dt then acc else Md.Impact x y (life - dt) :: acc) cues
+  | Md.Pop x y amount life :: more ->
+      fxGo m more (if life <= dt then acc else Md.Pop x y amount (life - dt) :: acc) cues
   | Md.GuardSpark x y life :: more ->
       fxGo m more (if life <= dt then acc else Md.GuardSpark x y (life - dt) :: acc) cues
   | Md.Seed x y face vy life :: more ->
@@ -346,3 +362,62 @@ burstHit m mobs x y radius = case mobs of
       else
         (next, targets, hit, cues) = burstHit m more x y radius;
         (next, mob :: targets, hit, cues).
+
+# ---- field refill ----------------------------------------------------------------
+# Vacant authored slots refill one at a time, never at the player's feet, and
+# never while a live or fading mob still holds that home (so a mid-fight
+# spawn cannot hide the one wearing down).
+scheduleRefill m mob =
+  if not (Md.isRefillHome m.area mob.home) then m
+  else { m | refill = { home = mob.home, at = m.ms + Md.refillDelay } :: dropHome m.refill mob.home }.
+
+dropHome : (rs : List _ | measure rs) -> Int -> List _ .
+dropHome rs home = case rs of
+    Nil -> Nil
+  | r :: more -> if r.home == home then dropHome more home else r :: dropHome more home.
+
+maybeRefill m = fillFirst (Md.refillSlots m.area) m.
+
+fillFirst : (ss : List _ | measure ss) -> _ -> _ .
+fillFirst ss m = case ss of
+    Nil -> m
+  | s :: more ->
+      if canFill m s then
+        { m | mobs = Md.fromSlot s :: m.mobs, refill = dropHome m.refill s.x,
+              respawns = L.filter (fn entry -> (area, home, _) = entry; area != m.area or home != s.x) m.respawns }
+      else fillFirst more m.
+
+canFill m s =
+  not (homeBusy m.mobs s.x) and
+    refillDue m.refill s.x m.ms and
+    M.abs (m.px - s.x) >= Md.refillClear and
+    liveRefills m.mobs (Md.refillSlots m.area) < Md.refillCap m.area.
+
+homeBusy : (mobs : List _ | measure mobs) -> Int -> Bool .
+homeBusy mobs home = case mobs of
+    Nil -> False
+  | mob :: more -> if mob.home == home then True else homeBusy more home.
+
+refillDue : (rs : List _ | measure rs) -> Int -> Int -> Bool .
+refillDue rs home now = case rs of
+    Nil -> False
+  | r :: more -> if r.home == home then now >= r.at else refillDue more home now.
+
+liveRefills : (mobs : List _ | measure mobs) -> _ -> Int .
+liveRefills mobs slots = case mobs of
+    Nil -> 0
+  | mob :: more ->
+      (if mob.hp > 0 and Md.hasSlot slots mob.home then 1 else 0) + liveRefills more slots.
+
+# ---- damage numbers ----------------------------------------------------------------
+# New pops are consed at the front, so keeping the first (popCap - 1) existing
+# pops drops the oldest once the cap is reached.
+addPop m x y amount =
+  { m | fx = Md.Pop x y amount Md.popLife :: keepPops m.fx (Md.popCap - 1) }.
+
+keepPops : (fs : List _ | measure fs) -> Int -> List _ .
+keepPops fs n = case fs of
+    Nil -> Nil
+  | Md.Pop x y a l :: more ->
+      if n <= 0 then keepPops more n else Md.Pop x y a l :: keepPops more (n - 1)
+  | f :: more -> f :: keepPops more n.

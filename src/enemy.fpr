@@ -67,6 +67,12 @@ go m dt mobs acc cues = case mobs of
         go changed dt more (next :: acc) (cues + sounds).
 
 advance m dt mob =
+  if mob.hold > 0 then
+    (m, { mob | hold = Pr.dec mob.hold dt, flash = Pr.dec mob.flash dt }, Nil)
+  else
+    stepAttack m dt mob.
+
+stepAttack m dt mob =
   kb = mob.kb * 820 / 1000;
   next = { mob | kb = kb, mx = if mob.hopLeft > 0 then mob.mx else clampMotion m mob (kb * dt * 7 / 1000),
                  aggro = notice m mob dt, flash = Pr.dec mob.flash dt, timer = Pr.dec mob.timer dt };

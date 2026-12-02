@@ -56,7 +56,11 @@ Level 2 unlocks a three-hit Slash combo. At level 2, press **F** at the blade be
 it to keep swinging. The HUD tracks the combo and highlights the finisher.
 Moss Hoppers crouch before they leap.
 Rivet Beetles brace with their orange shield raised. Strike from behind or wait
-for their recovery. Learn Burst before entering the pump by fighting along the
+for their recovery. A landed slash briefly freezes the courier and the foe, and a
+damage number rises off the hit. The Slash finisher and Burst also nudge the camera.
+Fallen field foes return to their posts after a short delay, never next to you.
+Bellroot Station stays quiet, and the Lantern Pump machine does not come back.
+Learn Burst before entering the pump by fighting along the
 Railworks main path or inspecting the viaduct signal box. Take the lamp-marked
 brass ladder past the midpoint, then jump the break in the upper deck. You can
 also climb directly to the box from below. Fire across the pump gap when the
@@ -147,7 +151,9 @@ Two legs. The headless leg (`tests/game.fpr`) builds with `fpr` and needs no win
 GPU or SDK: it drives the real update through the real subscriptions and checks
 the walking route through all three maps and back, standing and walking, that a press moves and a release stops, the jump and the ladder,
 a slash taking a hit point, three slashes killing (with kill xp and a loot roll), the
-XP curve, respawning below the world, loot pickup, the scene's entities, and that the
+XP curve, respawning below the world, loot pickup, a cleared Railworks refilling after
+a delay, Station staying empty, the pump machine staying down, hitstop and damage numbers,
+the scene's entities, and that the
 same seed builds the same level. The window leg builds the app with `qos build`, drives movement and a jump,
 then starts Iona's quest and quits. It checks the save on a disposable QOS disk and
 reopens that disk to verify that talking to Iona again keeps the existing quest.

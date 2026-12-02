@@ -30,7 +30,7 @@ Pose = Type (Ready | Wind | Active | Recover).
 #           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms area }
 #
 # Slash and Impact sit where they happened; Burst travels.
-Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Lightning x y life | Seed x y face vy life).
+Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Lightning x y life | Seed x y face vy life | Pop x y amount life).
 
 # ---- the mobs ----------------------------------------------------------------
 mobHp0 = 3.
@@ -39,7 +39,7 @@ enemy kind x base phase cr cg cb =
   { kind = kind, mx = x, base = base, hp = (if kind == Machine or kind == Ram then 6 else mobHp0),
     kb = 0, flash = 0, dead = 0, returnsAt = 0, cr = cr, cg = cg, cb = cb,
     home = x, homeBase = base, aggro = 0, walkPhase = 0,
-    hopFrom = x, hopX = x, hopY = base, hopLeft = 0, hopSpan = 0, facing = 0 - 1, pose = Ready, timer = phase, lift = if kind == Glasswing then wingHover else 0 }.
+    hopFrom = x, hopX = x, hopY = base, hopLeft = 0, hopSpan = 0, facing = 0 - 1, pose = Ready, timer = phase, hold = 0, lift = if kind == Glasswing then wingHover else 0 }.
 
 # Quest blockers do not return. Other enemies remember their defeat until the
 # timer expires, including while the player visits a different map.
@@ -55,17 +55,26 @@ respawnDelay Machine = 0.
 scheduleRespawn m mob tire =
   if not (repeatable mob) then (m, tire)
   else
-    due = m.ms + respawnDelay mob.kind;
-    rest = L.filter (fn entry -> (area, home, deadline) = entry;
-                       deadline > m.ms and (area != m.area or home != mob.home)) m.respawns;
-    ({ m | respawns = (m.area, mob.home, due) :: rest }, { tire | returnsAt = due }).
+    authored = isRefillHome m.area mob.home;
+    due = m.ms + (if authored then refillDelay else respawnDelay mob.kind);
+    rest = L.filter (fn entry -> (area, home, _) = entry;
+                       area != m.area or home != mob.home) m.respawns;
+    ({ m | respawns = (m.area, mob.home, due) :: rest }, { tire | returnsAt = if authored then 0 else due }).
 
 spawnPack m pack =
+  present = L.filter (fn mob ->
+    case L.find (fn entry -> (area, home, _) = entry; area == m.area and home == mob.home) m.respawns of
+        O.Some _ -> not (isRefillHome m.area mob.home)
+      | O.None -> True) pack;
   mobs = L.map (fn mob -> case L.find (fn entry -> (area, home, due) = entry;
       area == m.area and home == mob.home and due > m.ms) m.respawns of
       O.Some (_, _, due) -> { mob | hp = 0, returnsAt = due }
-    | O.None -> mob) pack;
+    | O.None -> mob) present;
   { m | mobs = mobs }.
+
+pendingRefills area respawns =
+  L.map (fn entry -> (_, home, due) = entry; { home = home, at = due })
+    (L.filter (fn entry -> (where, home, _) = entry; where == area and isRefillHome area home) respawns).
 
 feetOffset = Lv.safeY - Lv.groundTop.
 feet m = m.py - feetOffset.
@@ -106,6 +115,7 @@ init flags =
          roofFound = False, dashBoots = False, cistern = Unpowered, musicOn = True, respawns = Nil,
          liftJob = Waiting, liftY = Lv.groundTop, liftTarget = Lv.groundTop,
          teeth = 0, glove = False, slashTuned = False, message = "", messageUntil = 0, levelUntil = 0,
+         refill = Nil, hitStop = 0, shake = 0, shakeDir = 1,
          loadPending = False, saveEnabled = False, savePending = False, saveDirty = False, quitting = False };
   enter Lv.Station (Lv.safeX Lv.Station) m0.
 
@@ -117,7 +127,9 @@ enter area x m =
                   liftY = Lv.groundTop, liftTarget = Lv.groundTop,
                   dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
                   slash = 0, burst = 0, sCast = 0, bCast = 0,
-                  chain = 0, chainMs = 0, step = 1, aim = m.face, health = maxHealth, invul = 0, mobs = Nil, loot = Nil, fx = Nil };
+                  chain = 0, chainMs = 0, step = 1, aim = m.face, health = maxHealth, invul = 0,
+                  refill = pendingRefills area m.respawns, hitStop = 0, shake = 0, shakeDir = m.face,
+                  mobs = Nil, loot = Nil, fx = Nil };
   case area of
       Lv.Railworks -> spawnPack arrived railPack
     | Lv.Pump -> if m.machineDown then arrived else spawnPack arrived pumpPack
@@ -131,10 +143,44 @@ enter area x m =
         spawnPack arrived (laneRam :: roofWing :: upper)
     | _ -> arrived.
 
-railPack = [enemy Hopper (0 - 18100) 400 0 390 780 300,
-            enemy Hopper (0 - 12300) 400 300 570 770 320,
-            enemy Beetle (0 - 4200) 400 600 760 415 210,
-            enemy Beetle 6300 400 900 840 550 230].
+# ---- field respawn ----------------------------------------------------------------
+# Authored spawn points, not a random scatter. Quest-unique foes (the pump machine
+# and the garden Track Ram) are omitted: they spawn once on enter and never refill.
+# refillDelay is longer than the 1200 ms corpse fade. refillClear sits past a Track
+# Ram's reach (3300) and a hopper's home range (1800) plus reach (1420).
+refillDelay = 3200.
+refillClear = 5600.
+popLife = 720.
+popCap = 6.
+hitStopLight = 48.
+hitStopHeavy = 80.
+punch = 400.
+punchDecay = 80.
+
+slot kind x base phase cr cg cb =
+  { kind = kind, x = x, base = base, phase = phase, cr = cr, cg = cg, cb = cb }.
+
+fromSlot s = enemy s.kind s.x s.base s.phase s.cr s.cg s.cb.
+
+packOf : (ss : List _ | measure ss) -> List _ .
+packOf ss = case ss of
+    Nil -> Nil
+  | s :: more -> fromSlot s :: packOf more.
+
+slotCount : (ss : List _ | measure ss) -> Int .
+slotCount ss = case ss of
+    Nil -> 0
+  | _ :: more -> 1 + slotCount more.
+
+railSlots = [slot Hopper (0 - 18100) Lv.groundTop 0 390 780 300,
+             slot Hopper (0 - 12300) Lv.groundTop 300 570 770 320,
+             slot Beetle (0 - 4200) Lv.groundTop 600 760 415 210,
+             slot Beetle 6300 Lv.groundTop 900 840 550 230].
+
+glassSlots = [slot Ram 3800 Lv.groundTop 0 740 455 290,
+              slot Glasswing 12300 Lv.roofTop 220 361 805 835].
+
+railPack = packOf railSlots.
 
 # Lower trail and upper route each contain a mix of melee mobs and rooted spitter posts.
 wildsPack = [enemy Hopper 12050 Lv.groundTop 210 559 773 315,
@@ -157,3 +203,19 @@ cisternPack = [enemy Hopper (0 - 2530) Lv.groundTop 380 427 742 543,
                enemy Beetle 5770 Lv.sluiceTop 740 706 531 328].
 
 pumpPack = [enemy Machine 3900 400 700 620 580 800].
+
+refillSlots Lv.Station = Nil.
+refillSlots Lv.Railworks = railSlots.
+refillSlots Lv.Pump = Nil.
+refillSlots Lv.Glasswind = glassSlots.
+refillSlots Lv.Cistern = Nil.
+refillSlots Lv.Wilds = Nil.
+
+refillCap area = slotCount (refillSlots area).
+
+hasSlot : (ss : List _ | measure ss) -> Int -> Bool .
+hasSlot ss home = case ss of
+    Nil -> False
+  | s :: more -> if s.x == home then True else hasSlot more home.
+
+isRefillHome area home = hasSlot (refillSlots area) home.
