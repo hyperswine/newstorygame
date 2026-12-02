@@ -1,0 +1,65 @@
+# Static platform graph for roaming enemies. Coordinates are world milli-units.
+L = use "std/list".
+M = use "std/math".
+O = use "std/option".
+Lv = use "level".
+
+Surface = Type (Surface id top leftEdge rightEdge).
+Step = Type (Step from destination takeoff landing top takeoffEnd).
+
+collect : (ps : List Lv.Plat | measure ps) -> Int -> List Surface .
+collect ps i = case ps of
+    Nil -> Nil
+  | Lv.Plat x top w _ _ _ _ _ :: more ->
+      Surface i top (x - w / 2 + 150) (x + w / 2 - 150) :: collect more (i + 1).
+
+id (Surface i _ _ _) = i.
+height (Surface _ top _ _) = top.
+clampX (Surface _ _ low high) x = M.clamp low high x.
+covers (Surface _ _ low high) x = x >= low - 150 and x <= high + 150.
+
+sameStage g x y = L.find (fn surface -> height surface == y and covers surface x) g.floors.
+
+below g x y = L.fold (fn best surface ->
+  if height surface > y + 70 or not (covers surface x) then best
+  else (case best of
+      O.None -> O.Some surface
+    | O.Some current -> if height surface > height current then O.Some surface else best))
+  O.None g.floors.
+
+link (Surface origin y left right) (Surface dest z lo hi) =
+  rise = z - y;
+  if origin == dest or rise > 1060 or rise < 0 - 3850 then O.None
+  else if lo > right then
+    if lo - right <= 1520 then O.Some (Step origin dest right lo z right) else O.None
+  else if left > hi then
+    if left - hi <= 1520 then O.Some (Step origin dest left hi z left) else O.None
+  else
+    start = M.max left lo;
+    end = M.min right hi;
+    O.Some (Step origin dest start start z end).
+
+graph ps =
+  floors = collect ps 0;
+  n = L.length floors;
+  { floors = floors, links = L.concatMap (fn from -> L.filterMap (link from) floors) floors, size = n }.
+
+destination (Step _ i _ _ _ _) = i.
+leaves from (Step i _ _ _ _ _) = i == from.
+
+# Each surface is added to the FIFO at most once. The first edge is all
+# the caller needs. It will replan from the landing if the player moves.
+route g initial target =
+  search g.size g.links (id target) [id initial] [(id initial, O.None)].
+
+search : (fuel : Int | measure fuel) -> List Step -> Int -> List Int -> List (Int, O.Option Step) -> O.Option Step .
+search fuel links target seen queue =
+  if fuel <= 0 then O.None
+  else case queue of
+      Nil -> O.None
+    | (current, first) :: more ->
+        if current == target then first
+        else
+          fresh = L.filter (fn step -> leaves current step and not (L.member (destination step) seen)) links;
+          tailQueue = L.map (fn step -> (destination step, case first of O.None -> O.Some step | _ -> first)) fresh;
+          search (fuel - 1) links target (L.map destination fresh + seen) (more + tailQueue).

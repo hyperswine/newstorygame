@@ -12,7 +12,7 @@ trap 'rm -rf "$scratch"' EXIT
 cp models/art/*.coscad "$scratch/"
 cd "$scratch"
 set -- art.fpr
-for name in courier-coat courier-cap ram-armor ram-horn ember-leaf wind-cloud blade-trail effect-spark bellroot-trunk iona-helmet cloud-tower cloud-stream cutaway-vein cutaway-chip pipe-section; do
+for name in courier-coat courier-cap ram-armor ram-horn ember-leaf wind-cloud blade-trail effect-spark bellroot-trunk iona-helmet cloud-tower cloud-stream cutaway-vein cutaway-chip pipe-section thorncap-crown thorncap-pod; do
     "$coscad_bin" stl "$name.coscad" -o "$name.stl"
     mesh=$(printf '%s' "$name" | tr - _)
     set -- "$@" "$mesh=$name.stl"

@@ -9,6 +9,8 @@ band put es x y w d h color =
 
 colors Lv.Station = ((460,319,207),(337,334,301),(212,253,269)).
 colors Lv.Railworks = ((409,292,176),(381,329,270),(235,253,246)).
+colors Lv.Wilds = ((461,334,224),(348,385,317),(225,297,290)).
+colors Lv.Cistern = ((378,379,306),(299,401,389),(215,302,319)).
 colors Lv.Pump = ((327,321,357),(276,325,356),(178,223,270)).
 colors Lv.Glasswind = ((532,362,247),(450,387,308),(292,305,338)).
 
@@ -21,6 +23,8 @@ ground put area x top w d h es =
   base = band put stone x (top - soilDepth - shaleDepth) w d (h - soilDepth - shaleDepth) bedrock;
   details put area top (x + w / 2) (x - w / 2 + 1830) 0 base.
 
+detailTint Lv.Wilds = ((591,442,264),(433,507,410),(277,604,512)).
+detailTint Lv.Cistern = ((516,448,320),(380,497,474),(269,535,563)).
 detailTint Lv.Pump = ((442,397,413),(365,459,468),(323,556,587)).
 detailTint Lv.Railworks = ((554,382,215),(456,478,406),(284,547,509)).
 detailTint Lv.Glasswind = ((643,464,327),(520,483,462),(286,585,555)).

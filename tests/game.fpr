@@ -57,9 +57,9 @@ checkTrip home boot =
       (toDeck.py == Lv.stationDeckTop + Md.feetOffset and onDeck.quest == Md.Looking);
   firstOpen = release first Pr.kInteract;
   rail = travel (walk firstOpen Pr.kRight 134);
-  firstEnemy = walk (walk rail Pr.kRight 32) Pr.kSlash 64;
-  secondEnemy = walk (walk firstEnemy Pr.kRight 66) Pr.kSlash 64;
-  mainRelay = interact (walk secondEnemy Pr.kRight 327);
+  firstEnemy = walk (walk rail Pr.kRight 15) Pr.kSlash 100;
+  secondEnemy = walk (walk firstEnemy Pr.kRight 55) Pr.kSlash 100;
+  mainRelay = interact (walk secondEnemy Pr.kRight 360);
   _ = checkClass "two main-path fights and the relay also teach Burst" (mainRelay.quest == Md.Carrying and
       mainRelay.lvl == 3 and not mainRelay.signalSeen);
   approach = walk rail Pr.kRight 315;
@@ -289,11 +289,19 @@ samePop a b =
 
 waitRefill m = frames (Md.refillDelay / Wd.dt + 4) m.
 
-checkRespawn home =
+checkRefill home =
   idle = waitRefill home;
   _ = checkClass "Bellroot Station never spawns" (count idle.mobs == 0 and count idle.refill == 0);
   west = { (clearPack (Md.enter Lv.Railworks westRail home)) | px = westRail, cam = westRail };
   _ = checkClass "clearing the Railworks schedules a refill for each post" (count west.refill == 4);
+  away = Md.enter Lv.Station (Lv.safeX Lv.Station) west;
+  returned = Md.enter Lv.Railworks westRail away;
+  _ = checkClass "refill deadlines survive leaving and returning to the field"
+      (count returned.refill == 4 and countLive returned.mobs == 0);
+  lateReturn = Md.enter Lv.Railworks westRail { away | ms = away.ms + Md.refillDelay + 16 };
+  lateFilled = frames 4 lateReturn;
+  _ = checkClass "a due post still waits for the player to clear its home after re-entry"
+      (countLive lateReturn.mobs == 0 and countLive lateFilled.mobs == 3);
   filled = waitRefill west;
   _ = checkClass "a cleared Railworks refills after the delay" (countLive filled.mobs == 3);
   _ = checkClass "refills never land within the clear distance of the player"
@@ -328,6 +336,11 @@ checkJuice home =
   _ = checkClass "hitstop does not break determinism"
       (a.hitStop == b.hitStop and a.shake == b.shake and a.ms == b.ms and samePop a.fx b.fx and
        laterA.px == laterB.px and laterA.hitStop == laterB.hitStop and sameMobs laterA.mobs laterB.mobs);
+  pending = { sample | sCast = Wd.dt, hitStop = Md.hitStopLight };
+  heldCast = frames 3 pending;
+  (releasedCast, _) = frame heldCast;
+  _ = checkClass "hitstop preserves a pending cast until the freeze ends"
+      (heldCast.sCast == Wd.dt and Md.minLiveHp releasedCast.mobs 3 == 2);
   learner = frontMob { sample | lvl = 2, xpNext = 54 };
   target = { (Md.enemy Md.Beetle (learner.px + 750) 400 3000 760 415 210) | hp = 6 };
   (opening, _) = castUntilHit (press { learner | mobs = [target] } Pr.kSlash);
@@ -338,6 +351,199 @@ checkJuice home =
   _ = checkClass "the finisher uses the heavy hitstop and punches the camera"
       (finisher.hitStop == Md.hitStopHeavy and finisher.shake == Md.punch and finisher.shakeDir == finisher.aim);
   Unit.
+checkDrop home =
+  upper = { home | px = 0 - 4800, py = Lv.stationDeckTop + Md.feetOffset, ground = True };
+  dropping = frames 1 (press (press upper Pr.kDown) Pr.kJump);
+  _ = checkClass "Down + Space drops through the ledge even beside its ladder"
+      (dropping.vy < 0 and not dropping.ground and dropping.dropTop == Lv.stationDeckTop);
+  landed = frames 32 (release (release dropping Pr.kDown) Pr.kJump);
+  _ = checkClass "dropping from the station deck still lands on the floor"
+      (landed.ground and Md.feet landed == Lv.groundTop and landed.dropTop == 0);
+  reverseOrder = release (release (press (press upper Pr.kJump) Pr.kDown) Pr.kJump) Pr.kDown;
+  reverseDrop = frames 1 reverseOrder;
+  _ = checkClass "the chord works in either key order, even for a quick tap"
+      (not reverseDrop.ground and reverseDrop.py < upper.py);
+  jump = frames 1 (press { upper | px = 0 - 4100 } Pr.kJump);
+  _ = checkClass "Space alone still jumps from the platform" (not jump.ground and jump.vy > 0);
+  floor = frames 6 (press (press home Pr.kDown) Pr.kJump);
+  _ = checkClass "Down + Space does not jump or fall through the main floor"
+      (floor.ground and floor.py == home.py and floor.dropTop == 0);
+  terrace = Md.enter Lv.Glasswind Lv.liftX home;
+  ride = { terrace | liftY = 1500, liftTarget = Lv.groundTop, liftJob = Md.Fixed, py = 1500 + Md.feetOffset };
+  clear = frames 1 (press (press ride Pr.kDown) Pr.kJump);
+  below = frames 34 (release (release clear Pr.kDown) Pr.kJump);
+  checkClass "dropping from a descending lift ignores that deck and lands on the terrace"
+      (clear.dropLift and not clear.ground and below.ground and not below.dropLift and Md.feet below == Lv.groundTop).
+
+checkTemperedSlash home boot =
+  bench = { home | px = Lv.bladeBenchX };
+  refused = interact bench;
+  trained = { bench | lvl = 2, xpNext = 54 };
+  (tempered, effects) = Game.step a (Game.Key Pr.kInteract) trained;
+  _ = checkClass "the Bellroot bench unlocks and saves Tempered Slash at level two"
+      (not refused.slashTuned and tempered.slashTuned and savedText effects == Sv.encode tempered);
+  (loaded, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode tempered))) boot;
+  _ = checkClass "the Slash upgrade survives loading a saved adventure" loaded.slashTuned;
+  old = "\{\"version\":6,\"level\":2,\"xp\":0,\"quest\":0,\"signal\":false,\"machine\":false,\"cistern\":0,\"roof\":false,\"dashBoots\":false,\"lift\":0,\"valve\":false,\"teeth\":0,\"glove\":false}";
+  (legacy, _) = Game.apply a (Gm.Loaded (Ok old)) boot;
+  _ = checkClass "older adventures start with regular Slash" (legacy.saveEnabled and legacy.lvl == 2 and not legacy.slashTuned);
+  setup = Md.enter Lv.Railworks (0 - 8600) tempered;
+  distant = Md.enemy Md.Hopper (setup.px + 2240) Lv.groundTop 3000 360 620 255;
+  behind = Md.enemy Md.Hopper (setup.px - 540) Lv.groundTop 3000 360 620 255;
+  trial = { setup | mobs = [distant, behind], down = Nil, face = 1 };
+  (plain, _) = castUntilHit (press { trial | slashTuned = False } Pr.kSlash);
+  (widened, cue) = castUntilHit (press trial Pr.kSlash);
+  _ = checkClass "Tempered Slash hits beyond normal range and does not swing behind the player"
+      (sumHp plain.mobs == 6 and sumHp widened.mobs == 5 and hasSound "hit" cue);
+  leftTarget = Md.enemy Md.Hopper (setup.px - 2240) Lv.groundTop 3000 360 620 255;
+  (facingLeft, _) = castUntilHit (press { trial | mobs = [leftTarget], face = 0 - 1 } Pr.kSlash);
+  _ = checkClass "the wider Slash range mirrors to the left" (sumHp facingLeft.mobs == 2);
+  slash = { trial | fx = [Md.Slash (trial.px + 940) trial.py 1 1 230] };
+  normal = sceneCount (sceneDyns (Sn.world { slash | slashTuned = False }));
+  enhanced = sceneCount (sceneDyns (Sn.world slash));
+  checkClass "Tempered Slash renders more trails and sparks" (enhanced > normal).
+
+checkPatrolAndChase home =
+  west = Md.enter Lv.Wilds (Lv.safeX Lv.Wilds) home;
+  hopper = Md.enemy Md.Hopper 6200 Lv.groundTop 0 390 780 300;
+  far = { west | px = 16200, mobs = [hopper] };
+  patrol = frames 36 far;
+  _ = checkClass "an idle hopper roams without acquiring distant players"
+      (mobX patrol.mobs < hopper.home and mobAggro patrol.mobs == 0);
+  nearby = frames 25 { far | px = 8500 };
+  _ = checkClass "an alerted hopper abandons patrol to follow the player"
+      (mobX nearby.mobs > hopper.home and mobAggro nearby.mobs > 0);
+  drifting = frames 12 { nearby | px = 15000 };
+  _ = checkClass "aggro bleeds after the player leaves detection range"
+      (mobAggro drifting.mobs > 0 and mobAggro drifting.mobs < mobAggro nearby.mobs);
+  dropped = frames 175 { drifting | px = 18300 };
+  _ = checkClass "losing aggro sends the mob back toward its home patrol"
+      (mobAggro dropped.mobs == 0 and M.abs (mobX dropped.mobs - hopper.home) < 1200);
+
+  climber = Md.enemy Md.Hopper 10340 Lv.groundTop 0 390 780 300;
+  position = { west | px = 9790, py = 2210 + Md.feetOffset, ground = True, mobs = [climber] };
+  middle = frames 36 position;
+  _ = checkClass "a pursuit reaches the first shelf on the way to a higher one"
+      (mobBase middle.mobs == Lv.wildsEastShelf or mobHop middle.mobs > 0);
+  top = frames 105 middle;
+  _ = checkClass "a hopper finds a multi-hop path to the player"
+      (mobBase top.mobs == 2210 and mobAggro top.mobs > 0);
+  returning = frames 209 { top | px = 18300, py = Lv.safeY, health = Md.maxHealth, invul = 15000 };
+  _ = checkClass "a mob drops back to its original floor after aggro expires"
+      (mobBase returning.mobs == Lv.groundTop and mobAggro returning.mobs == 0);
+  rooted = Md.enemy Md.Thorncap 0 Lv.groundTop 0 621 442 801;
+  neverMoves = frames 140 { west | px = 2710, mobs = [rooted] };
+  checkClass "Thorncaps keep their rooted ranged behavior" (mobX neverMoves.mobs == 0).
+
+mobX ms = case ms of Nil -> 0 | mob :: _ -> mob.mx.
+mobAggro ms = case ms of Nil -> 0 | mob :: _ -> mob.aggro.
+mobBase ms = case ms of Nil -> 0 | mob :: _ -> mob.base.
+mobHop ms = case ms of Nil -> 0 | mob :: _ -> mob.hopLeft.
+
+checkWilds home =
+  west = travel { home | px = Lv.wildsGateX };
+  _ = checkClass "Bellroot's west gate reaches the optional wilderness without quest progress"
+      (west.area == Lv.Wilds and west.quest == Md.Unmet and west.px == Lv.safeX Lv.Wilds);
+  back = travel { west | px = Lv.wildsReturnX };
+  _ = checkClass "the wilderness's east gate returns to Bellroot" (back.area == Lv.Station);
+  _ = checkClass "the Wilds has fourteen enemies and eight raised platforms"
+      (count west.mobs == 14 and count (Lv.platforms Lv.Wilds) == 9);
+  _ = checkClass "the wilderness scene draws a Thorncap from its baked mesh"
+      (sceneHasMesh "thorncap_crown" (sceneDyns (Sn.world west)));
+  shelf = { west | px = 11600, py = Lv.wildsEastShelf + Md.feetOffset, mobs = Nil };
+  leap = release (walk (press shelf Pr.kJump) Pr.kLeft 40) Pr.kJump;
+  high = frames 20 leap;
+  _ = checkClass "the eastern canopy shelves can be reached by jumping"
+      (high.ground and Md.feet high == 2210);
+  low = frames 42 (release (release (press (press high Pr.kDown) Pr.kJump) Pr.kDown) Pr.kJump);
+  _ = checkClass "drop-through links the canopy back to the ground trail"
+      (low.ground and Md.feet low == Lv.groundTop);
+  plant = Md.enemy Md.Thorncap 0 Lv.groundTop 0 624 455 793;
+  rangeTest = { home | px = 4330, mobs = [plant] };
+  (warned, warning) = frame rangeTest;
+  _ = checkClass "a Thorncap winds up before throwing"
+      (hasMobPose Md.Wind warned.mobs and hasSound "wind" warning and not (hasSeed warned.fx));
+  (fired, cue) = frame (frames 44 warned);
+  _ = checkClass "a Thorncap stays rooted and lobs a seed before recovering"
+      (hasMobPose Md.Recover fired.mobs and hasSound "seed" cue and hasSeed fired.fx);
+  struck = frames 65 fired;
+  _ = checkClass "an unavoided seed damages the player" (struck.health < rangeTest.health);
+  (after, fallen, _) = Wd.hurt west plant 3 0;
+  later = frames 1 { after | mobs = [fallen], ms = fallen.returnsAt };
+  checkClass "Thorncaps use the ordinary mob respawn timer"
+      (fallen.returnsAt == after.ms + 17000 and sumHp later.mobs == 3).
+
+hasSeed : (fx : List Md.Fx | measure fx) -> Bool .
+hasSeed fx = case fx of
+    Nil -> False
+  | Md.Seed _ _ _ _ _ :: _ -> True
+  | _ :: more -> hasSeed more.
+
+checkCistern home boot =
+  terrace = Md.enter Lv.Glasswind Lv.cisternHatchX { home | quest = Md.Restored, lvl = 4, xpNext = 48, machineDown = True, valveOpen = True };
+  entrance = interact terrace;
+  _ = checkClass "Glasswind's hatch leads to the cistern" (entrance.area == Lv.Cistern);
+  wayBack = travel (walk entrance Pr.kLeft 7);
+  _ = checkClass "the west entrance offers a way back before the sluice is opened"
+      (wayBack.area == Lv.Glasswind and wayBack.cistern == Md.Unpowered);
+  locked = frames 1 (release (press entrance Pr.kLightning) Pr.kLightning);
+  _ = checkClass "R is locked at level four" (locked.lightningCool == 0 and not (hasBolt locked.fx));
+  lip = walk { entrance | mobs = Nil } Pr.kRight 38;
+  landing = frames 22 (jumpRight lip 35);
+  coil = interact landing;
+  _ = checkClass "jumping the trench reaches the level five coil without grinding"
+      (landing.ground and landing.px > 800 and coil.lvl == 5);
+  deck = frames 25 (jumpRight (walk coil Pr.kRight 30) 33);
+  _ = checkClass "the raised sluice deck is reachable from the coil"
+      (deck.ground and Md.feet deck == Lv.sluiceTop and M.abs (deck.px - Lv.sluiceX) < 680);
+  before = interact deck;
+  _ = checkClass "the overhead relay needs lightning before the sluice will open" (before.cistern == Md.Unpowered);
+  (charged, cue) = frame (release (press before Pr.kLightning) Pr.kLightning);
+  _ = checkClass "R charges the overhead relay and emits a visible, audible lightning strike"
+      (charged.cistern == Md.Charged and charged.lightningCool > 0 and hasBolt charged.fx and hasSound "lightning" cue);
+  opened = interact charged;
+  terraceBack = interact opened;
+  shortcut = interact terraceBack;
+  _ = checkClass "the sluice opens a two-way shortcut back to Glasswind"
+      (opened.cistern == Md.Opened and terraceBack.area == Lv.Glasswind and
+       shortcut.area == Lv.Cistern);
+  (restored, _) = Game.apply a (Gm.Loaded (Ok (Sv.encode opened))) boot;
+  _ = checkClass "level five and the open sluice survive a restart" (restored.lvl == 5 and restored.cistern == Md.Opened);
+  old = "\{\"version\":5,\"level\":4,\"xp\":0,\"quest\":3,\"signal\":true,\"machine\":true,\"roof\":false,\"dashBoots\":false,\"lift\":3,\"valve\":true,\"teeth\":0,\"glove\":false}";
+  (legacy, _) = Game.apply a (Gm.Loaded (Ok old)) boot;
+  _ = checkClass "version five saves gain the new level window and a closed sluice"
+      (legacy.lvl == 4 and legacy.xpNext == 48 and legacy.cistern == Md.Unpowered);
+  target = { (Md.enemy Md.Glasswing deck.px Lv.sluiceTop 0 445 827 997) | pose = Md.Wind };
+  skirmish = { deck | mobs = [target], px = deck.px, cistern = Md.Opened };
+  (struck, _) = frame (release (press skirmish Pr.kLightning) Pr.kLightning);
+  early = frames 1 (release (press struck Pr.kLightning) Pr.kLightning);
+  _ = checkClass "lightning interrupts a hovering enemy once and respects its cooldown"
+      (Md.minLiveHp struck.mobs 3 == 1 and hasMobPose Md.Recover struck.mobs and Md.minLiveHp early.mobs 3 == 1);
+  checkRespawn entrance.
+
+hasBolt : (fx : List Md.Fx | measure fx) -> Bool .
+hasBolt fx = case fx of
+    Nil -> False
+  | Md.Lightning _ _ _ :: _ -> True
+  | _ :: more -> hasBolt more.
+
+checkRespawn entrance =
+  mob = Md.enemy Md.Hopper (0 - 2530) Lv.groundTop 380 427 742 543;
+  (after, body, _) = Wd.hurt entrance mob 3 0;
+  corpse = { after | mobs = [body] };
+  returnedTo = Md.enter Lv.Cistern (Lv.safeX Lv.Cistern) after;
+  _ = checkClass "re-entering the cistern before the deadline does not respawn a defeated mob"
+      (sumHp returnedTo.mobs == 6 and body.returnsAt == after.ms + Md.respawnDelay Md.Hopper);
+  notYet = frames 1 { corpse | ms = body.returnsAt - 32 };
+  nearby = frames 1 { corpse | ms = body.returnsAt, px = body.home };
+  ready = frames 1 { corpse | ms = body.returnsAt };
+  _ = checkClass "ordinary mobs return to their spawn at full health after the timer when the player is clear"
+      (sumHp notYet.mobs == 0 and sumHp nearby.mobs == 0 and sumHp ready.mobs == 3 and ready.xp == after.xp);
+  boss = Md.enemy Md.Machine 3900 Lv.groundTop 0 600 600 800;
+  (won, fallen, _) = Wd.hurt (Md.enter Lv.Pump (Lv.safeX Lv.Pump) entrance) boss 6 0;
+  pumpReturn = Md.enter Lv.Pump (Lv.safeX Lv.Pump) won;
+  checkClass "the Lantern Pump boss is permanently cleared" (won.machineDown and fallen.returnsAt == 0 and
+      count pumpReturn.mobs == 0).
 
 hasQuit es = case es of
     Nil -> False
@@ -390,7 +596,12 @@ main =
   (boot, c0) = Gm.init 0;
   (home, _) = Game.apply a (Gm.Loaded (Err "no such file")) boot;
   _ = checkClass "a new game begins in Bellroot" (home.area == Lv.Station and count home.mobs == 0);
+  _ = checkDrop home;
+  _ = checkWilds home;
+  _ = checkPatrolAndChase home;
+  _ = checkTemperedSlash home boot;
   _ = checkTrip home boot;
+  _ = checkCistern home boot;
   stationExit = walk home Pr.kRight 160;
   triedExit = interact stationExit;
   _ = checkClass "F leaves map exits alone" (triedExit.area == Lv.Station);
@@ -488,7 +699,7 @@ main =
   wide = walk { caster | glove = True } Pr.kBurst 65;
   _ = checkClass "the workshop glove widens the actual Burst collision"
         (Md.minLiveHp narrow.mobs 3 == 3 and Md.minLiveHp wide.mobs 3 == 1);
-  _ = checkEnemies s40;
+  _ = checkEnemies { s40 | px = s40.px + 1000 };
   # ---- the level curve ----
   lv = Wd.gainXp s40 40;
   _ = checkClass "40 xp is level 2, and the next level costs 54"
@@ -531,7 +742,7 @@ main =
   (d1, _) = Gm.init 0;
   (d2, _) = Gm.init 0;
   _ = checkClass "the same flags make the same level" (sameMobs d1.mobs d2.mobs);
-  _ = checkRespawn home;
+  _ = checkRefill home;
   _ = checkJuice home;
   print "newstory game: done".
 

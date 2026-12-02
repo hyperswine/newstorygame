@@ -1,0 +1,38 @@
+-- Siltglass. A quiet 16-bar loop for walking and working machinery.
+tempo 84
+tuning 12 at C4
+meter 4
+
+sound waterBell from sine
+  osc sine up 12 gain 0.28
+  osc sine up 19 gain 0.10
+  amp velocity * adsr 0.008 0.28 0.17 0.54
+
+sound warmReed from sine
+  osc triangle
+  osc sine up -12 gain 0.13
+  amp velocity * adsr 0.11 0.36 0.64 0.52
+
+reverb hall wet 0.21
+master drive 1.0 peak 0.78 tail 1.2
+
+instrument lamps = waterBell gain 0.38 pan -0.20 send 0.38
+instrument reeds = warmReed gain 0.17 pan 0.14 send 0.24
+instrument tide = warmReed gain 0.24 pan 0.0 send 0.10
+
+a = _:1/2 [9 12]:1/4 16:1 14:1 12:1
+b = 7:1 [9 12]:1/2 14:1 9:1
+c = _:1 7:1/2 12:1/2 9:1 5:1
+d = 7:1 [9 7]:1/2 4:1 _:1
+e = 12:1 [14 16]:1/2 19:1 16:1
+f = 14:1 [12 9]:1/2 7:1 _:1
+g = 9:1/2 12:1/2 16:1 14:1 9:1
+h = 5:1 [7 4]:1/2 2:1 _:1
+walk = (-3 0 4):4 (-5 -1 2):4 (-7 -3 0):4 (-5 -1 2):4
+answer = (0 4 7):4 (-5 -1 2):4 (-7 -3 0):4 (-3 0 4):4
+low = -15:2 -8:1 -15:1 -17:3 -10:1 -19:2 -12:1 -19:1 -17:3 -10:1
+returning = -12:2 -5:1 -12:1 -17:3 -10:1 -19:2 -12:1 -19:1 -15:3 _:1
+
+lamps: a b c d e f g h a b c d e g f h
+reeds: walk answer walk answer
+tide: low returning low returning

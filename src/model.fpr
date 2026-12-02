@@ -9,10 +9,14 @@ Pr = use "prelude".
 M = use "std/math".
 Lv = use "level".
 Xp = use "progress".
+L = use "std/list".
+O = use "std/option".
+Nav = use "navigation".
 
 Quest = Type (Unmet | Looking | Carrying | Restored).
 Lift = Type (Waiting | Assigned | Cleared | Fixed).
-Enemy = Type (Hopper | Beetle | Machine | Ram | Glasswing).
+CisternState = Type (Unpowered | Charged | Opened).
+Enemy = Type (Hopper | Beetle | Machine | Ram | Glasswing | Thorncap).
 Pose = Type (Ready | Wind | Active | Recover).
 
 # ---- mobs, loot, effects ------------------------------------------------------
@@ -26,16 +30,51 @@ Pose = Type (Ready | Wind | Active | Recover).
 #           lvl xp xpNext slime coin herb gem mobs loot fx seed cam ms area }
 #
 # Slash and Impact sit where they happened; Burst travels.
-Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Pop x y amount life).
+Fx = Type (Slash x y face step life | Burst x y face life | Impact x y life | GuardSpark x y life | Pulse x y face life | Lightning x y life | Seed x y face vy life | Pop x y amount life).
 
 # ---- the mobs ----------------------------------------------------------------
 mobHp0 = 3.
 wingHover = 460.
 enemy kind x base phase cr cg cb =
   { kind = kind, mx = x, base = base, hp = (if kind == Machine or kind == Ram then 6 else mobHp0),
-    kb = 0, flash = 0, dead = 0, cr = cr, cg = cg, cb = cb,
-    home = x, facing = 0 - 1, pose = Ready, timer = phase, hold = 0,
-    lift = if kind == Glasswing then wingHover else 0 }.
+    kb = 0, flash = 0, dead = 0, returnsAt = 0, cr = cr, cg = cg, cb = cb,
+    home = x, homeBase = base, aggro = 0, walkPhase = 0,
+    hopFrom = x, hopX = x, hopY = base, hopLeft = 0, hopSpan = 0, facing = 0 - 1, pose = Ready, timer = phase, hold = 0, lift = if kind == Glasswing then wingHover else 0 }.
+
+# Quest blockers do not return. Other enemies remember their defeat until the
+# timer expires, including while the player visits a different map.
+repeatable mob = mob.kind != Machine and not (mob.kind == Ram and mob.homeBase == Lv.gardenTop).
+
+respawnDelay Hopper = 14000.
+respawnDelay Beetle = 18000.
+respawnDelay Ram = 24000.
+respawnDelay Glasswing = 20000.
+respawnDelay Thorncap = 17000.
+respawnDelay Machine = 0.
+
+scheduleRespawn m mob tire =
+  if not (repeatable mob) then (m, tire)
+  else
+    authored = isRefillHome m.area mob.home;
+    due = m.ms + (if authored then refillDelay else respawnDelay mob.kind);
+    rest = L.filter (fn entry -> (area, home, _) = entry;
+                       area != m.area or home != mob.home) m.respawns;
+    ({ m | respawns = (m.area, mob.home, due) :: rest }, { tire | returnsAt = if authored then 0 else due }).
+
+spawnPack m pack =
+  present = L.filter (fn mob ->
+    case L.find (fn entry -> (area, home, _) = entry; area == m.area and home == mob.home) m.respawns of
+        O.Some _ -> not (isRefillHome m.area mob.home)
+      | O.None -> True) pack;
+  mobs = L.map (fn mob -> case L.find (fn entry -> (area, home, due) = entry;
+      area == m.area and home == mob.home and due > m.ms) m.respawns of
+      O.Some (_, _, due) -> { mob | hp = 0, returnsAt = due }
+    | O.None -> mob) present;
+  { m | mobs = mobs }.
+
+pendingRefills area respawns =
+  L.map (fn entry -> (_, home, due) = entry; { home = home, at = due })
+    (L.filter (fn entry -> (where, home, _) = entry; where == area and isRefillHome area home) respawns).
 
 feetOffset = Lv.safeY - Lv.groundTop.
 feet m = m.py - feetOffset.
@@ -65,39 +104,43 @@ startY = 634.
 init flags =
   m0 = { px = startX, py = startY, vx = 0, vy = 0, face = 1, ground = True,
          down = Nil, jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
-         dashFor = 0, dashCool = 0, dashRequest = False,
+         dropFor = 0, dropTop = 0, dropLift = False,
+         dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
          slash = 0, burst = 0, sCast = 0, bCast = 0,
          chain = 0, chainMs = 0, step = 1, aim = 1, health = maxHealth, invul = 0,
          lvl = 1, xp = 0, xpNext = Xp.first, slime = 0, coin = 0, herb = 0, gem = 0,
          mobs = Nil, loot = Nil, fx = Nil, seed = flags + 12345, cam = startX, ms = 0,
-         area = Lv.Station, quest = Unmet, signalSeen = False, machineDown = False, valveOpen = False,
+         area = Lv.Station, nav = Nav.graph (Lv.platforms Lv.Station), quest = Unmet, signalSeen = False, machineDown = False, valveOpen = False,
          tramOpen = False, tramSecond = False,
-         roofFound = False, dashBoots = False,
+         roofFound = False, dashBoots = False, cistern = Unpowered, musicOn = True, respawns = Nil,
          liftJob = Waiting, liftY = Lv.groundTop, liftTarget = Lv.groundTop,
-         teeth = 0, glove = False, message = "", messageUntil = 0, levelUntil = 0,
+         teeth = 0, glove = False, slashTuned = False, message = "", messageUntil = 0, levelUntil = 0,
          refill = Nil, hitStop = 0, shake = 0, shakeDir = 1,
          loadPending = False, saveEnabled = False, savePending = False, saveDirty = False, quitting = False };
   enter Lv.Station (Lv.safeX Lv.Station) m0.
 
 enter area x m =
-  arrived = { m | area = area, px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
+  arrived = { m | area = area, nav = Nav.graph (Lv.platforms area), px = x, py = Lv.safeY, cam = x, vx = 0, vy = 0, ground = True,
                   jumpFor = 0, edgeFor = 0, slashFor = 0, burstFor = 0,
+         dropFor = 0, dropTop = 0, dropLift = False,
                   tramOpen = False, tramSecond = False,
                   liftY = Lv.groundTop, liftTarget = Lv.groundTop,
-                  dashFor = 0, dashCool = 0, dashRequest = False,
+                  dashFor = 0, dashCool = 0, dashRequest = False, lightningCool = 0, lightningRequest = False,
                   slash = 0, burst = 0, sCast = 0, bCast = 0,
                   chain = 0, chainMs = 0, step = 1, aim = m.face, health = maxHealth, invul = 0,
-                  refill = Nil, hitStop = 0, shake = 0, shakeDir = m.face,
+                  refill = pendingRefills area m.respawns, hitStop = 0, shake = 0, shakeDir = m.face,
                   mobs = Nil, loot = Nil, fx = Nil };
   case area of
-      Lv.Railworks -> { arrived | mobs = railPack }
-    | Lv.Pump -> if m.machineDown then arrived else { arrived | mobs = pumpPack }
+      Lv.Railworks -> spawnPack arrived railPack
+    | Lv.Pump -> if m.machineDown then arrived else spawnPack arrived pumpPack
+    | Lv.Cistern -> spawnPack arrived cisternPack
+    | Lv.Wilds -> spawnPack arrived wildsPack
     | Lv.Glasswind ->
         laneRam = enemy Ram 3800 Lv.groundTop 0 740 455 290;
         gardenRam = enemy Ram 17300 Lv.gardenTop 0 630 491 310;
         upper = if m.liftJob == Cleared or m.liftJob == Fixed then Nil else [gardenRam];
         roofWing = enemy Glasswing 12300 Lv.roofTop 220 361 805 835;
-        { arrived | mobs = laneRam :: roofWing :: upper }
+        spawnPack arrived (laneRam :: roofWing :: upper)
     | _ -> arrived.
 
 # ---- field respawn ----------------------------------------------------------------
@@ -138,12 +181,35 @@ glassSlots = [slot Ram 3800 Lv.groundTop 0 740 455 290,
               slot Glasswing 12300 Lv.roofTop 220 361 805 835].
 
 railPack = packOf railSlots.
+
+# Lower trail and upper route each contain a mix of melee mobs and rooted spitter posts.
+wildsPack = [enemy Hopper 12050 Lv.groundTop 210 559 773 315,
+             enemy Thorncap 9500 Lv.groundTop 440 553 414 780,
+             enemy Beetle 5930 Lv.groundTop 575 753 464 256,
+             enemy Hopper 1570 Lv.groundTop 160 410 771 421,
+             enemy Thorncap (0 - 5420) Lv.groundTop 580 617 378 735,
+             enemy Beetle (0 - 9040) Lv.groundTop 800 691 468 277,
+             enemy Hopper (0 - 13500) Lv.groundTop 990 505 785 309,
+             enemy Thorncap (0 - 19360) Lv.groundTop 430 612 378 735,
+             enemy Hopper 12600 Lv.wildsEastShelf 350 428 758 502,
+             enemy Thorncap 2330 Lv.wildsCanopyShelf 760 624 455 793,
+             enemy Beetle (0 - 3100) Lv.wildsRidgeShelf 870 652 496 317,
+             enemy Hopper (0 - 8750) Lv.wildsHollowShelf 240 405 764 499,
+             enemy Thorncap (0 - 13480) Lv.wildsWestShelf 620 485 383 756,
+             enemy Beetle (0 - 19100) 3270 540 710 492 259].
+
+cisternPack = [enemy Hopper (0 - 2530) Lv.groundTop 380 427 742 543,
+               enemy Glasswing 2600 Lv.groundTop 450 445 827 997,
+               enemy Beetle 5770 Lv.sluiceTop 740 706 531 328].
+
 pumpPack = [enemy Machine 3900 400 700 620 580 800].
 
 refillSlots Lv.Station = Nil.
 refillSlots Lv.Railworks = railSlots.
 refillSlots Lv.Pump = Nil.
 refillSlots Lv.Glasswind = glassSlots.
+refillSlots Lv.Cistern = Nil.
+refillSlots Lv.Wilds = Nil.
 
 refillCap area = slotCount (refillSlots area).
 
