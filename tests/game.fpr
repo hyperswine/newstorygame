@@ -7,7 +7,7 @@
 # and update is the only thing that changes the model.  Nothing here opens a
 # window, starts an actor or reads a device.
 
-unsafe program.
+unsafe extbase.
 
 Game = use "std/game".
 Pr = use "../src/prelude".

@@ -9,7 +9,7 @@
 #   sol project.sol run
 #   sol project.sol test
 
-unsafe program.
+unsafe extbase.
 
 #: music ../models/music/siltglass.mp3
 

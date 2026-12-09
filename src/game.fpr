@@ -7,6 +7,7 @@
 #
 # Nothing here opens a window or touches a device: the runner performs what
 # update asks for, and tests/game.fpr plays frames with no platform at all.
+profile extbase.
 
 Game = use "std/game".
 O = use "std/option".
