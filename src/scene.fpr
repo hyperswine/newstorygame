@@ -233,7 +233,23 @@ platEnts area ps es = case ps of
              else ent es "cube" (x, top - cap - body / 2, 0 - d / 2) 0 (w, body, d) (opaque cr cg cb);
       ledge = ent rock "cube" (x, top - cap / 2, 0 - d / 2) 0 (w, cap, d + 68)
         (opaque (M.min 1000 (cr + 133)) (M.min 1000 (cg + 140)) (M.min 1000 (cb + 120)));
-      platEnts area more ledge.
+      dressed = if top <= Lv.groundTop then ledge
+                else if area == Lv.Wilds then woodlandShelf ledge x top w d
+                else
+                  beam = ent ledge "cube" (x, top - 202, 22) 0 (w - 90, 115, 90) (opaque 417 350 276);
+                  left = ent beam "cube" (x - w / 3, top - 213, 76) 0 (155, 248, 85) (opaque 584 559 460);
+                  ent left "cube" (x + w / 3, top - 213, 76) 0 (155, 248, 85) (opaque 584 559 460);
+      platEnts area more dressed.
+
+woodlandShelf es x y w d =
+  side = if (M.abs x / 1000) % 2 == 0 then 1 else 0 - 1;
+  bed = x + side * w / 4;
+  z = 0 - d * 2 / 3;
+  shale = ent es "cutaway_vein" (x - side * w / 6, y - 310, 33) 0 (w / 2, 440, 115) (opaque 404 432 335);
+  stone = ent shale "cutaway_chip" (bed - side * 470, y + 105, z) 440 (650, 505, 565) (opaque 498 536 454);
+  lower = ent stone "sphere" (bed, y + 175, z) 0 (870, 465, 620) (opaque 215 450 322);
+  crown = ent lower "sphere" (bed + side * 230, y + 300, z + 55) 0 (565, 438, 476) (opaque 370 580 329);
+  ent crown "ember_leaf" (bed + side * 140, y + 488, z + 100) 270 (465, 440, 475) (opaque 588 698 356).
 
 
 rampEnts : (rs : List _ | measure rs) -> _ -> _ .
@@ -308,10 +324,17 @@ houseEnts hs es = case hs of
     Nil -> es
   | Lv.House x z :: more ->
       wall = ent es "cube" (x, 650, z) 0 (2800, 1300, 2000) (opaque 910 765 620);
-      roof = ent wall "roof" (x - 1100, 1300, z - 1000) 0 (2200, 1400, 2000) (opaque 755 225 170);
+      eave = ent wall "cube" (x, 1290, z) 0 (3080, 125, 2210) (opaque 446 330 267);
+      roof = ent eave "roof" (x - 1540, 1345, z - 1105) 0 (3080, 1400, 2210) (opaque 755 225 170);
       win = ent roof "sphere" (x + 600, 900, z + 1010) 0 (440, 380, 200) (opaque 520 755 910);
-      door = ent win "cube" (x - 500, 350, z + 1010) 0 (400, 600, 60) (opaque 365 255 215);
-      houseEnts more (ent door "cube" (x + 900, 2100, z - 300) 0 (280, 700, 280) (opaque 475 340 290)).
+      sill = ent win "cube" (x + 600, 710, z + 1100) 0 (570, 86, 210) (opaque 520 371 266);
+      mullion = ent sill "cube" (x + 600, 905, z + 1108) 0 (54, 350, 48) (opaque 913 810 637);
+      awning = tilt mullion "cube" (x - 500, 830, z + 1240) (160,0,0) (900, 110, 610) (opaque 280 515 482);
+      timber = ent awning "cube" (x - 1180, 655, z + 1008) 0 (146, 1230, 83) (opaque 532 371 277);
+      door = ent timber "cube" (x - 500, 350, z + 1010) 0 (400, 600, 60) (opaque 365 255 215);
+      chimney = ent door "cube" (x + 900, 2130, z - 300) 0 (310, 890, 310) (opaque 547 379 308);
+      pot = ent chimney "cube" (x + 900, 2590, z - 300) 0 (405, 130, 405) (opaque 405 329 300);
+      houseEnts more (bush (x + 1140) (z + 1210) 315 515 340 pot).
 
 # ---- sky and weather ----------------------------------------------------------
 # Wrap outside the maximum visible span. Each layer keeps its own speed.
@@ -378,10 +401,10 @@ playerEnts m es =
   pocket = part strap anchor "cube" (107, 438, 181) (142, 127, 72) (opaque 58 364 437);
   pin = part pocket anchor "effect_spark" (106, 488, 232) (82, 112, 94) gold;
   neck = part pin anchor "sphere" (54, 689, 10) (247, 114, 207) gold;
-  head = part neck anchor "sphere" (62, 861, 0) (254, 264, 236) skin;
-  cap = part head anchor "courier_cap" (24, 998, 0 - 8) (1060, 970, 1020) (opaque 197 313 436);
-  visor = part cap anchor "cube" (177, 930, 153) (187, 66, 137) (opaque 89 158 233);
-  eye = part visor anchor "sphere" (153, 867, 208) (49, 40, 29) boot;
+  head = part neck anchor "sphere" (62, 889, 0) (355, 366, 325) skin;
+  cap = part head anchor "courier_cap" (24, 1052, 0 - 8) (1310, 1150, 1260) (opaque 197 313 436);
+  visor = part cap anchor "cube" (209, 978, 186) (225, 73, 162) (opaque 89 158 233);
+  eye = part visor anchor "sphere" (176, 910, 155) (60, 49, 38) boot;
   backArm = part eye anchor "sphere" (0 - 190, 481, 0 - 110) (112, 225, 126) shell;
   fistX = if wind then 117 else if swing then 374 else 218;
   fistY = if wind then 777 else if swing then 555 else 413;
@@ -420,13 +443,16 @@ thorncapEnt anchor mob tint a es =
   charging = mob.pose == Md.Wind and mob.hp > 0;
   root = c4 376 519 285 a;
   glow = if charging then c4 995 1000 405 a else c4 488 805 333 a;
-  stalk = part es anchor "thorncap_pod" (0,255,0) (520,2250,930) root;
+  stalk = part es anchor "thorncap_pod" (0,290,0) (650,2920,990) root;
   west = part stalk anchor "thorncap_pod" (0 - 187,90,112) (680,540,850) root;
   east = part west anchor "thorncap_pod" (193,80,163) (790,420,720) root;
   throat = part east anchor "sphere" (183,525,110) (266,228,233) glow;
-  hood = part throat anchor "thorncap_crown" (0 - 30,682,0) (1060,1170,1060)
+  gills = part throat anchor "thorncap_crown" (0 - 30,648,0) (1090,720,1100) (c4 840 642 668 a);
+  hood = part gills anchor "thorncap_crown" (0 - 30,682,0) (1060,1170,1060)
       (if charging then c4 803 541 926 a else tint);
-  part hood anchor "thorncap_pod" (287,562,98) (if charging then (390,420,390) else (245,320,300)) glow.
+  fleck = part hood anchor "thorncap_pod" (0 - 208,1070,68) (360,440,390) (c4 900 752 855 a);
+  bud = part fleck anchor "thorncap_pod" (108,943,178) (260,370,285) (c4 852 677 795 a);
+  part bud anchor "thorncap_pod" (287,562,98) (if charging then (390,420,390) else (245,320,300)) glow.
 
 hopperEnt anchor mob tint a es =
   crouch = mob.pose == Md.Wind;
@@ -434,9 +460,11 @@ hopperEnt anchor mob tint a es =
   stride = Pr.sinM (mob.walkPhase * 7) * 55 / 1000;
   hind = part es anchor "sphere" (0 - 250, 174 + M.max 0 stride, 88) (252, 180, 245) (c4 205 460 250 a);
   paw = part hind anchor "sphere" (271, 92 + M.max 0 (0 - stride), 110) (192, 94, 209) (c4 320 540 290 a);
-  body = part paw anchor "sphere" (0, bodyY, 0) (420, bodyY, 285) tint;
-  cheek = part body anchor "sphere" (234, bodyY + 90, 105) (285, 215, 268) tint;
-  eye = part cheek anchor "sphere" (350, bodyY + 162, 307) (79, 70, 52) (c4 89 170 132 a);
+  body = part paw anchor "sphere" (0, bodyY, 0) (670, bodyY + 115, 422) tint;
+  belly = part body anchor "sphere" (70, bodyY - 58, 105) (493, 305, 275) (c4 670 761 402 a);
+  mantle = part belly anchor "ember_leaf" (0 - 137, bodyY + 157, 36) (584, 680, 730) (c4 280 549 313 a);
+  cheek = part mantle anchor "sphere" (234, bodyY + 90, 105) (365, 278, 320) tint;
+  eye = part cheek anchor "sphere" (338, bodyY + 148, 229) (79, 70, 52) (c4 89 170 132 a);
   reed = part eye anchor "sphere" (0 - 68, bodyY + 270, 25) (113, 255, 98) (c4 390 690 295 a);
   top = part reed anchor "sphere" (90, bodyY + 255, 71) (103, 195, 93) (c4 730 790 260 a);
   if crouch and mob.hp > 0 then
@@ -450,11 +478,14 @@ beetleEnt anchor mob tint a es =
   t1 = part es anchor "cube" (0 - 336, 80 + M.max 0 stride, 205) (215, 154, 153) foot;
   t2 = part t1 anchor "cube" (8, 76 + M.max 0 (0 - stride), 240) (205, 146, 158) foot;
   t3 = part t2 anchor "cube" (338, 86 + M.max 0 stride, 220) (202, 164, 153) foot;
-  dome = part t3 anchor "sphere" (0 - 86, 376, 8) (537, 405, 342) tint;
-  rim = part dome anchor "cube" (0 - 74, 201, 46) (865, 157, 600) (c4 328 355 400 a);
+  dome = part t3 anchor "sphere" (0 - 86, 376, 8) (900, 564, 610) tint;
+  rearPlate = part dome anchor "sphere" (0 - 279,382,26) (570,468,625)
+      (c4 (mob.cr * 78 / 100) (mob.cg * 80 / 100) (mob.cb * 86 / 100) a);
+  rim = part rearPlate anchor "cube" (0 - 74, 201, 46) (865, 157, 600) (c4 328 355 400 a);
   snout = part rim anchor "cube" (349, 323, 95) (305, 320, 388) foot;
   rivet = part snout anchor "sphere" (0 - 92, 510, 323) (99, 99, 76) (c4 1000 785 455 a);
-  eye = part rivet anchor "sphere" (433, 385, 284) (62, 57, 45) (c4 1000 757 365 a);
+  rearStud = part rivet anchor "sphere" (0 - 305,420,329) (78,78,55) (c4 829 633 388 a);
+  eye = part rearStud anchor "sphere" (433, 385, 284) (62, 57, 45) (c4 1000 757 365 a);
   shield = if danger then c4 1000 595 207 a else c4 565 409 305 a;
   part eye anchor "cube" (541, 291, 0) (115, 446, 459) shield.
 
