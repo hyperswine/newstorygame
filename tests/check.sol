@@ -10,8 +10,8 @@ testHeadless u =
   _ = C.command ["/bin/mkdir","-p","build"];
   _ = C.command ["fpr","build","tests/game.fpr","-o","build/game-test"];
   played = C.command ["build/game-test"];
-  _ = C.check "the headless game failed" (not (Str.contains "FAIL" played) and
-                                         Str.contains "newstory game: done" played);
+  _ = C.check "the headless game failed" (not (String.contains "FAIL" played) and
+                                         String.contains "newstory game: done" played);
   _ = C.writeText "evidence/game-headless.log" played;
   Unit.
 
@@ -31,7 +31,7 @@ testWindow u =
   _ = C.check "the game did not respond to movement" (first != moved);
   _ = C.check "the game did not respond to the jump" (talking != jumped);
   saved = milestones scratch;
-  _ = C.check "Iona's quest was not saved to the QOS disk" (Str.contains "\"xp\":20,\"quest\":1" saved);
+  _ = C.check "Iona's quest was not saved to the QOS disk" (String.contains "\"xp\":20,\"quest\":1" saved);
   (restarted, keys) = G.start scratch "game-reopened";
   _ = G.shot "newstory" keys 1 "reopened";
   _ = G.hold keys 106 570;

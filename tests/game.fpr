@@ -21,14 +21,14 @@ Gm = use "../src/game".
 Sn = use "../src/scene".
 Lv = use "../src/level".
 
-a = Game.app Gm.init Gm.update Gm.subs unframed.
-unframed m = m.
+# no view: a frame here is the model after a step, not a picture
+a = Game.app Gm.init Gm.update Gm.subs (fn m -> Game.layers 0 0).
 
 # ---- the driver ------------------------------------------------------------------
 press m k = case Game.step a (Game.Key k) m of (m2, es) -> m2.
 release m k = case Game.step a (Game.KeyUp k) m of (m2, es) -> m2.
 
-frames : (n : Int | measure n) -> a -> a .
+frames : (n : Int | measure n) -> _ -> _ .
 frames n m = if n <= 0 then m else
   frames (n - 1) (case Game.step a (Game.Elapsed Wd.dt) m of (m2, es) -> m2).
 
@@ -347,7 +347,7 @@ checkJuice home =
   (follow, _) = castUntilHit opening;
   (finisher, _) = castUntilHit follow;
   _ = checkClass "the finisher still deals 2 and knocks back harder"
-      (Md.minLiveHp finisher.mobs 6 == 2 and force finisher.mobs > force follow.mobs and hasPopAmount finisher.fx 2);
+      (Md.minLiveHp finisher.mobs 6 == 2 and knockback finisher.mobs > knockback follow.mobs and hasPopAmount finisher.fx 2);
   _ = checkClass "the finisher uses the heavy hitstop and punches the camera"
       (finisher.hitStop == Md.hitStopHeavy and finisher.shake == Md.punch and finisher.shakeDir == finisher.aim);
   Unit.
@@ -563,7 +563,7 @@ sumHp ms = case ms of
     Nil -> 0
   | mob :: more -> M.max 0 mob.hp + sumHp more.
 
-force ms = case ms of
+knockback ms = case ms of
     Nil -> 0
   | mob :: _ -> M.abs mob.kb.
 
@@ -682,7 +682,7 @@ main =
   (finisher, _) = castUntilHit follow;
   _ = checkClass "level two chains three strikes in place" (opening.chain == 1 and follow.chain == 2 and finisher.chain == 3);
   _ = checkClass "the finisher deals extra damage and knocks back harder"
-        (Md.minLiveHp finisher.mobs 6 == 2 and force finisher.mobs > force follow.mobs);
+        (Md.minLiveHp finisher.mobs 6 == 2 and knockback finisher.mobs > knockback follow.mobs);
   (tapOne, _) = castUntilHit (release (press { learner | mobs = [target] } Pr.kSlash) Pr.kSlash);
   (tapTwo, _) = castUntilHit (release (press tapOne Pr.kSlash) Pr.kSlash);
   (tapThree, _) = castUntilHit (release (press tapTwo Pr.kSlash) Pr.kSlash);
