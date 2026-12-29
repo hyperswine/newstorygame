@@ -7,12 +7,12 @@ J = use "std/jsondoc".
 # the game with no window and no GPU: tests/game.fpr drives the same update,
 # subscriptions and view a runner does, through fpr's own compiler
 testHeadless u =
-  _ = C.command ["/bin/mkdir","-p","build"];
-  _ = C.command ["fpr","build","tests/game.fpr","-o","build/game-test"];
+  _ = C.command ["/bin/mkdir","-p","build"] >>
+      C.command ["fpr","build","tests/game.fpr","-o","build/game-test"];
   played = C.command ["build/game-test"];
   _ = C.check "the headless game failed" (not (String.contains "FAIL" played) and
                                          String.contains "newstory game: done" played);
-  _ = C.writeText "evidence/game-headless.log" played;
+  C.writeText "evidence/game-headless.log" played >>
   Unit.
 
 # Press and release on different frames for input consumed by the frame tick.
@@ -26,21 +26,21 @@ testWindow u =
   talking = G.shot "newstory" fifo 3 "iona-quest";
   _ = G.key fifo 57;
   jumped = G.shot "newstory" fifo 4 "jumped";
-  _ = G.key fifo 1;
-  _ = G.waitExit job 200;
-  _ = C.check "the game did not respond to movement" (first != moved);
-  _ = C.check "the game did not respond to the jump" (talking != jumped);
+  _ = G.key fifo 1 >>
+      G.waitExit job 200 >>
+      C.check "the game did not respond to movement" (first != moved) >>
+      C.check "the game did not respond to the jump" (talking != jumped);
   saved = milestones scratch;
   _ = C.check "Iona's quest was not saved to the QOS disk" (String.contains "\"xp\":20,\"quest\":1" saved);
   (restarted, keys) = G.start scratch "game-reopened";
-  _ = G.shot "newstory" keys 1 "reopened";
-  _ = G.hold keys 106 570;
-  _ = G.hold keys 105 55;
-  _ = G.key keys 33;
-  _ = G.shot "newstory" keys 2 "iona-reopened";
-  _ = G.key keys 1;
-  _ = G.waitExit restarted 200;
-  _ = C.check "Iona's first conversation ran again after reload" (milestones scratch == saved);
+  _ = G.shot "newstory" keys 1 "reopened" >>
+      G.hold keys 106 570 >>
+      G.hold keys 105 55 >>
+      G.key keys 33 >>
+      G.shot "newstory" keys 2 "iona-reopened" >>
+      G.key keys 1 >>
+      G.waitExit restarted 200 >>
+      C.check "Iona's first conversation ran again after reload" (milestones scratch == saved);
   C.report "evidence/results.json" (J.JObj [("passed",J.JBool True),("runner",J.JStr "Sol"),
     ("checks",J.JArr (List.map J.JStr
       ["headless game through std/game (keys and releases, physics, combat, xp, loot, the scene)",

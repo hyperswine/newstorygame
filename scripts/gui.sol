@@ -16,25 +16,23 @@ hold fifo code ms =
   _ = sleepMs ms;
   keyState fifo code 0.
 
-readMaybe path = case Stream.openRead path 65536 of
-    Err why -> Err why
-  | Ok r ->
-      (result,r2) = Stream.foldChunks (fn acc b -> b :: acc) [] r;
-      _ = C.need (Stream.closeRead r2);
-      mapOk (fn chunks -> Bytes.concat (List.rev chunks)) result.
+readMaybe path = Stream.openRead path 65536 |>? (fn r ->
+  (result,r2) = Stream.foldChunks (fn acc b -> b :: acc) [] r;
+  C.need (Stream.closeRead r2) >>
+  mapOk (fn chunks -> Bytes.concat (List.rev chunks)) result).
 waitCapture : String -> (tries : Int | measure tries) -> Bytes .
 waitCapture path tries | tries <= 0 = error "snapshot timed out: {path}".
 waitCapture path tries = case readMaybe path of
     Ok b -> if Bytes.len b == 15 + 960*600*3 then b
-      else _ = sleepMs 100; waitCapture path (tries - 1)
-  | Err why -> _ = sleepMs 100; waitCapture path (tries - 1).
+      else sleepMs 100 >> waitCapture path (tries - 1)
+  | Err why -> sleepMs 100 >> waitCapture path (tries - 1).
 waitReady : String -> (tries : Int | measure tries) -> Unit .
 waitReady path tries | tries <= 0 = error "graphics did not become ready; see {path}".
 waitReady path tries = case readMaybe path of
     Ok bytes -> text = C.need (Utf8.decode bytes);
       if String.contains "[desktopgl] GLFW" text then sleepMs 500
-      else _ = sleepMs 100; waitReady path (tries - 1)
-  | Err why -> _ = sleepMs 100; waitReady path (tries - 1).
+      else sleepMs 100 >> waitReady path (tries - 1)
+  | Err why -> sleepMs 100 >> waitReady path (tries - 1).
 shot tag fifo n label =
   source = "/private/tmp/{tag}-{n}.ppm";
   present = C.need (Unix.existsNow source);
@@ -54,7 +52,7 @@ waitExit job tries =
     PipelineResult code codes out errors = C.need (Proc.wait next);
     C.check "game exited unsuccessfully: {code}/{codes}/{errors}" (code == 0)
   else if tries <= 0 then _ = C.need (Proc.cancel next); error "game did not shut down"
-  else _ = sleepMs 100; waitExit next (tries - 1).
+  else sleepMs 100 >> waitExit next (tries - 1).
 
 fresh id =
   scratch = tempDir "{id}-gui";
