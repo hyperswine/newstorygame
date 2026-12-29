@@ -37,7 +37,7 @@ Outdoor scenes use translucent cloud banks with three silhouettes and a
 gradually changing sun. Deep ground slabs show soil, shale, bedrock, water
 pockets and buried pipe ends below the playable surface.
 
-To regenerate after editing a model, run `scripts/bake-art.sh` with CoScad
+To regenerate after editing a model, run `sol scripts/bake-art.sol` from the repository root, with CoScad
 1.6 or later and Sol. The script uses `../qos/tools/mkmesh.sol`; set
 `QOS_SRC` if the QOS checkout lives elsewhere and `COSCAD` if using a
 checkout-built CoScad binary.
