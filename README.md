@@ -219,3 +219,7 @@ The game is small, so `qos.toml` sets `optimize = "checks-only"` and
 `compiler-memory-mb = 2048`: the optional specialisation, inlining, reuse, vector and
 receive-turn optimisations are off, and every type, safety and linearity check stays
 on.
+
+## Scripting
+
+Scripts around this project (build, test, release and other tooling) are written in [Sol](https://github.com/hyperswine/fprisc), the scripting language of the FP-RISC toolchain, and run with `sol script.sol`. Write new scripts in Sol only: no new Bash or Python scripts.
